@@ -58,6 +58,9 @@ require __DIR__ . '/includes/site-header.php';
 
     <div class="colorful-card rounded-2xl shadow-lg p-6 sm:p-8">
         <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-6"><?= e($item['title']) ?></h1>
+        <?php if ($type === 'course' && ($dAge = course_age_text($item)) !== ''): ?>
+            <p style="margin:-12px 0 20px;"><span class="inline-flex items-center text-sm font-bold px-3 py-1 rounded-full" style="background:#e0f2fe;color:#0369a1;">👶 বয়স: <?= e($dAge) ?></span></p>
+        <?php endif; ?>
 
         <img src="<?= e($item['image'] ?: placeholder_img()) ?>" alt="<?= e($item['title']) ?>" class="w-full object-cover rounded-xl mb-6 shadow-lg bg-white zoomable" style="aspect-ratio:4/3;">
 

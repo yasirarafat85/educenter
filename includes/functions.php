@@ -1117,6 +1117,132 @@ function course_closed_terms_note(): string
     return 'ফি ও ক্লাসের সময় নতুন ব্যাচ খোলার সময় জানানো হবে';
 }
 
+// ── 👶 বয়স অনুযায়ী কোর্স (২০২৬-১১-২৭, ইউজারের চাওয়া) ────────────────────────────
+// ব্যাচে `age_min`/`age_max` (বছর, NULL = বলা নেই) — মাইগ্রেশন migrate-course-age.sql।
+// ভাগগুলো সেটিংসে (`course_age_bands`, প্রতি লাইনে "3-5"), কোড ছুঁতে হয় না।
+// 🔴 বয়স না দেওয়া কোর্স **সব ভাগেই দেখায়** (কোনো ফিল্টারে লুকায় না)।
+// 🔴 সংখ্যা English অঙ্কে (পাবলিক সাইটের নিয়ম)। মাইগ্রেশনের আগে কলাম নেই → সব null → কিছুই দেখায় না।
+const COURSE_AGE_MAX = 18;
+
+/** অ্যাডমিনের লেখা → 0..18 পূর্ণসংখ্যা, খালি/অবৈধ = null (বাংলা অঙ্কও চলে) */
+function course_age_int($v): ?int
+{
+    $v = trim(strtr((string) $v, bn_digit_map()));
+    if ($v === '' || !preg_match('/^\d{1,2}$/', $v)) { return null; }
+    $n = (int) $v;
+    return $n <= COURSE_AGE_MAX ? $n : null;
+}
+
+/** কোর্সের বয়স-সীমা [min, max] (একটা না থাকলে 0 / 18 ধরে), কিছুই না থাকলে null */
+function course_age_range(array $item): ?array
+{
+    $lo = course_age_int($item['age_min'] ?? '');
+    $hi = course_age_int($item['age_max'] ?? '');
+    if ($lo === null && $hi === null) { return null; }
+    $lo = $lo ?? 0;
+    $hi = $hi ?? COURSE_AGE_MAX;
+    if ($lo > $hi) { [$lo, $hi] = [$hi, $lo]; }
+    return [$lo, $hi];
+}
+
+/** কার্ডের লেখা: "4–7 বছর" / "4+ বছর" / "7 বছর পর্যন্ত" / একই হলে "5 বছর" */
+function course_age_text(array $item): string
+{
+    $lo = course_age_int($item['age_min'] ?? '');
+    $hi = course_age_int($item['age_max'] ?? '');
+    if ($lo !== null && $hi !== null) {
+        if ($lo > $hi) { [$lo, $hi] = [$hi, $lo]; }
+        return $lo === $hi ? $lo . ' বছর' : $lo . '–' . $hi . ' বছর';
+    }
+    if ($lo !== null) { return $lo . '+ বছর'; }
+    if ($hi !== null) { return $hi . ' বছর পর্যন্ত'; }
+    return '';
+}
+
+/** সেটিংসের ভাগ → [['key'=>'3-5','lo'=>3,'hi'=>5,'label'=>'3–5 বছর'], ...] (ক্রম অনুযায়ী, ডুপ্লিকেট বাদ) */
+function course_age_bands(): array
+{
+    static $cache = null;
+    if ($cache !== null) { return $cache; }
+    $raw = (string) (get_setting('course_age_bands') ?: "3-5\n6-8\n9-12");
+    $out = [];
+    foreach (preg_split('/\r\n|\r|\n|,/', strtr($raw, bn_digit_map())) as $line) {
+        if (!preg_match('/^\s*(\d{1,2})\s*[-–—]\s*(\d{1,2})\s*$/u', $line, $m)) { continue; }
+        $lo = min((int) $m[1], (int) $m[2]);
+        $hi = max((int) $m[1], (int) $m[2]);
+        if ($hi > COURSE_AGE_MAX) { continue; }
+        $key = $lo . '-' . $hi;
+        if (!isset($out[$key])) {
+            $out[$key] = ['key' => $key, 'lo' => $lo, 'hi' => $hi, 'label' => $lo . '–' . $hi . ' বছর'];
+        }
+        if (count($out) >= 8) { break; }
+    }
+    if (!$out) {
+        foreach ([[3, 5], [6, 8], [9, 12]] as [$lo, $hi]) {
+            $out[$lo . '-' . $hi] = ['key' => $lo . '-' . $hi, 'lo' => $lo, 'hi' => $hi, 'label' => $lo . '–' . $hi . ' বছর'];
+        }
+    }
+    return $cache = array_values($out);
+}
+
+/** কোর্সটা কোন কোন ভাগে পড়ে (ঘাটতি-মিল) — বয়স না থাকলে ['all'] */
+function course_age_band_keys(array $item): array
+{
+    $r = course_age_range($item);
+    if ($r === null) { return ['all']; }
+    $keys = [];
+    foreach (course_age_bands() as $b) {
+        if ($r[0] <= $b['hi'] && $r[1] >= $b['lo']) { $keys[] = $b['key']; }
+    }
+    return $keys;
+}
+
+/** কার্ডের মোড়কে বসানোর অ্যাট্রিবিউট — courses.php-এর ফিল্টার JS এটা পড়ে */
+function course_age_attr(array $item): string
+{
+    return ' data-age="' . e(implode(' ', course_age_band_keys($item))) . '"';
+}
+
+/** অন্তত একটা কোর্সে বয়স দেওয়া আছে কিনা (না থাকলে চিপ-সারিই দেখানো হয় না) */
+function course_age_any(array $rows): bool
+{
+    foreach ($rows as $r) {
+        if (course_age_range($r) !== null) { return true; }
+    }
+    return false;
+}
+
+/**
+ * "আপনার সন্তানের বয়স কত?" চিপ-সারি।
+ * $mode = 'filter' → কোর্স পাতায় বোতাম (পাতার JS ছাঁকে); 'link' → হোমপেজে courses?age=… লিংক।
+ * শুধু সেই ভাগ দেখায় যাতে অন্তত একটা কোর্স আছে।
+ */
+function render_age_chips(array $rows, string $mode = 'filter', string $active = ''): string
+{
+    if (!course_age_any($rows)) { return ''; }
+    $used = [];
+    foreach ($rows as $r) {
+        foreach (course_age_band_keys($r) as $k) { $used[$k] = true; }
+    }
+    $chips = [];
+    $mk = function (string $key, string $label) use ($mode, $active) {
+        $on = $active === $key || ($active === '' && $key === '');
+        if ($mode === 'link') {
+            $href = $key === '' ? 'courses' : 'courses?age=' . rawurlencode($key) . '#cix-age';
+            return '<a href="' . e($href) . '" class="age-chip">' . e($label) . '</a>';
+        }
+        return '<button type="button" class="age-chip' . ($on ? ' on' : '') . '" data-age-pick="' . e($key) . '" aria-pressed="' . ($on ? 'true' : 'false') . '">' . e($label) . '</button>';
+    };
+    $chips[] = $mk('', 'সব বয়স');
+    foreach (course_age_bands() as $b) {
+        // শুধু নির্দিষ্ট বয়সের কোর্স আছে এমন ভাগ (বয়সহীন কোর্স দিয়ে ভরা খালি ভাগ দেখানো হয় না)
+        if (!empty($used[$b['key']])) { $chips[] = $mk($b['key'], $b['label']); }
+    }
+    if (count($chips) < 2) { return ''; }
+    return '<div class="age-bar" id="cix-age"><div class="age-q">👶 আপনার সন্তানের বয়স কত?</div>'
+        . '<div class="age-chips" role="group" aria-label="বয়স অনুযায়ী কোর্স">' . implode('', $chips) . '</div></div>';
+}
+
 // ── 🔑 বিশেষ (গোপন) রেজিস্ট্রেশন লিংক (২০২৬-০৯-৩০, ইউজারের চাওয়া) ────────────────
 //
 // সাইটে ভর্তি বন্ধ, অথচ দু-একজনের রেজিস্ট্রেশন বাকি (যেমন গ্রুপে আছেন কিন্তু ফর্ম পূরণ করেননি)।
@@ -1305,6 +1431,10 @@ function render_item_card(array $item, string $type): string
     // 🆕 সদ্য যোগ হওয়া খোলা ব্যাচ (course_is_new())
     if ($type === 'course' && course_is_new($item)) {
         $openBadge .= '<span class="inline-flex items-center text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style="background:#fef3c7;color:#b45309;">🆕 নতুন</span>';
+    }
+    // 👶 বয়সের ব্যাজ (২০২৬-১১-২৭) — শুধু কোর্সে, বয়স দেওয়া থাকলে
+    if ($type === 'course' && ($ageTxt = course_age_text($item)) !== '') {
+        $openBadge .= '<span class="inline-flex items-center text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style="background:#e0f2fe;color:#0369a1;">👶 বয়স: ' . e($ageTxt) . '</span>';
     }
     // মূল ফি + (থাকলে) দ্বিতীয় ফি — গোছানো ফি বক্স
     // 🔜 বন্ধ কোর্সে আগের ব্যাচের ফি নয়, একটা ছোট নোট (course_hide_terms())

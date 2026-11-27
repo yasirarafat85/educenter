@@ -132,6 +132,8 @@ require __DIR__ . '/includes/site-header.php';
                 </div>
             <?php endif; ?>
         </div>
+        <?php // 👶 বয়সের চিপ (২০২৬-১১-২৭) — চাপলে ঐ বয়সের ফিল্টার চালু অবস্থায় কোর্স পাতা খোলে ?>
+        <?= render_age_chips($allBatches, 'link') ?>
         <?php if ($featuredCourses): ?>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
             <?= implode('', array_map(fn($c) => render_item_card($c, 'course'), $featuredCourses)) ?>

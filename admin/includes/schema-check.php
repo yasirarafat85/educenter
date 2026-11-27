@@ -118,6 +118,7 @@ function sc_file_notes(): array
         'migrate-card-excerpt.sql'               => 'কার্ডে আলাদা করে ছোট বিবরণ দেখানো',
         'migrate-course-old-price.sql'           => 'কোর্সে "আগের দাম" কেটে ছাড় দেখানো',
         'migrate-course-registration-deadline.sql' => 'ভর্তির শেষ সময় ও কাউন্টডাউন ঘড়ি',
+        'migrate-course-age.sql'                 => 'কোর্সে শিশুর বয়স ও "আপনার সন্তানের বয়স কত?" চিপ',
         'migrate-course-interest-fields.sql'     => 'আগ্রহ ফর্মে শিশুর জন্ম তারিখ / কেন / কবে',
         'migrate-user-account-v2.sql'            => 'অভিভাবকের "মনে রাখো" লগইন ও অনুরোধ/মন্তব্য',
         'migrate-legacy-students.sql'            => 'পুরাতন শিক্ষার্থীর CSV তালিকা',

@@ -74,14 +74,21 @@ require __DIR__ . '/includes/site-header.php';
             </details>
         </nav>
 
+        <?php // 👶 বয়স অনুযায়ী ছাঁকা (২০২৬-১১-২৭) — পাতা রিলোড ছাড়াই, শুধু কার্ড লুকায়।
+              // বয়সহীন কোর্স সব ভাগে থাকে। ?age=3-5 দিয়ে এলে সেই ভাগ চালু অবস্থায় খোলে (হোমপেজের চিপ)।
+              $ageActive = (string) ($_GET['age'] ?? '');
+              if (!in_array($ageActive, array_column(course_age_bands(), 'key'), true)) { $ageActive = ''; }
+              echo render_age_chips($courses, 'filter', $ageActive); ?>
+        <p id="ageEmpty" class="age-empty" hidden>এই বয়সের জন্য এখন কোনো কোর্স নেই — <button type="button" data-age-pick="">সব কোর্স দেখুন</button></p>
+
         <?php if ($openCourses): ?>
         <div id="cix-open" class="cix-anchor flex flex-wrap items-center gap-2.5 mb-6 sm:mb-8">
             <span class="cro-dot" style="width:12px;height:12px;border-radius:50%;background:#16a34a;display:inline-block;"></span>
             <h2 class="text-2xl sm:text-3xl font-black text-green-700 leading-tight">চলমান কোর্স</h2>
             <span style="background:#dcfce7;color:#15803d;font-weight:700;padding:5px 14px;border-radius:9999px;font-size:14px;">এখন <?= count(cix_unique($openCourses)) ?> টিতে ভর্তি খোলা</span>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
-            <?= implode('', array_map(fn($c) => '<div id="course-' . (int) $c['id'] . '" class="cix-anchor">' . render_item_card($c, 'course') . '</div>', $openCourses)) ?>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8" data-age-sec="cix-open">
+            <?= implode('', array_map(fn($c) => '<div id="course-' . (int) $c['id'] . '" class="cix-anchor age-item"' . course_age_attr($c) . '>' . render_item_card($c, 'course') . '</div>', $openCourses)) ?>
         </div>
         <?php endif; ?>
 
@@ -106,12 +113,54 @@ require __DIR__ . '/includes/site-header.php';
                     <p class="text-violet-100 text-sm sm:text-base mt-1">রেজিস্ট্রেশন এখন বন্ধ — <strong>"জানিয়ে রাখুন"</strong> চাপুন, নতুন ব্যাচ খুললেই আপনাকে যোগাযোগ করব। কী কী শেখানো হয় নিচে দেখুন; ফি ও সময় নতুন ব্যাচে জানানো হবে।</p>
                 </div>
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
-                <?= implode('', array_map(fn($c) => '<div id="course-' . (int) $c['id'] . '" class="cix-anchor">' . render_item_card($c, 'course') . '</div>', $closedCourses)) ?>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8" data-age-sec="cix-closed">
+                <?= implode('', array_map(fn($c) => '<div id="course-' . (int) $c['id'] . '" class="cix-anchor age-item"' . course_age_attr($c) . '>' . render_item_card($c, 'course') . '</div>', $closedCourses)) ?>
             </div>
         </div>
         <?php endif; ?>
     <?php endif; ?>
 </div>
 
+<?php if (course_age_any($courses)): ?>
+<script>
+// 👶 বয়সের চিপ — শুধু দেখানো/লুকানো (display), কিছুই সার্ভারে যায় না
+(function () {
+    var items = document.querySelectorAll('.age-item');
+    var picks = document.querySelectorAll('[data-age-pick]');
+    var empty = document.getElementById('ageEmpty');
+    function apply(key) {
+        var shown = 0;
+        items.forEach(function (el) {
+            var ok = !key || (' ' + (el.getAttribute('data-age') || '') + ' ').indexOf(' ' + key + ' ') >= 0
+                || (el.getAttribute('data-age') || '') === 'all';
+            el.style.display = ok ? '' : 'none';
+            if (ok) shown++;
+        });
+        document.querySelectorAll('[data-age-sec]').forEach(function (g) {
+            var any = Array.prototype.some.call(g.querySelectorAll('.age-item'), function (el) { return el.style.display !== 'none'; });
+            var box = document.getElementById(g.getAttribute('data-age-sec'));
+            // চলমান অংশে শিরোনাম আলাদা div, বন্ধ অংশে পুরো বাক্স — দুটোই লুকায়
+            if (box) box.style.display = any ? '' : 'none';
+            g.style.display = any ? '' : 'none';
+        });
+        if (empty) empty.hidden = shown > 0;
+        document.querySelectorAll('.age-chip[data-age-pick]').forEach(function (b) {
+            var on = b.getAttribute('data-age-pick') === key;
+            b.classList.toggle('on', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        try {
+            var u = new URL(location.href);
+            if (key) u.searchParams.set('age', key); else u.searchParams.delete('age');
+            history.replaceState(null, '', u.pathname + u.search + u.hash);
+        } catch (e) {}
+    }
+    picks.forEach(function (b) {
+        b.addEventListener('click', function () { apply(b.getAttribute('data-age-pick') || ''); });
+    });
+    var start = <?= json_encode($ageActive) ?>;
+    if (start) apply(start);
+})();
+</script>
+<?php endif; ?>
 <?php require __DIR__ . '/includes/site-footer.php'; ?>

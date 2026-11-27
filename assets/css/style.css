@@ -1316,3 +1316,18 @@ a.pg-link:hover { background: rgb(var(--c-tint)); transform: translateY(-1px); }
 .hb-n { font-style:normal; font-size:15px; font-weight:800; background:rgba(255,255,255,.25); padding:2px 11px; border-radius:9999px; }
 .hb-all .hb-n { background:rgb(var(--c-tint)); color:rgb(var(--c-deep)); }
 @media (hover: none) { .hb-btn:hover { transform:none; box-shadow:0 6px 14px rgba(0,0,0,.14); } }
+
+/* ── 👶 বয়স অনুযায়ী কোর্স (২০২৬-১১-২৭) — courses.php ও হোমপেজ ─────────────── */
+.age-bar { margin: 0 0 24px; padding: 14px 16px; border-radius: 20px; background: rgb(var(--c-tint)); border: 1px solid rgb(var(--c-border)); scroll-margin-top: 90px; }
+.age-q { font-weight: 800; font-size: 16px; color: rgb(var(--c-deep)); margin-bottom: 10px; text-align: center; }
+.age-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.age-chip { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 18px; border-radius: 9999px; font-size: 15px; font-weight: 700; background: #fff; color: rgb(var(--c-deep)); border: 2px solid rgb(var(--c-border)); text-decoration: none; cursor: pointer; white-space: nowrap; font-family: inherit; }
+.age-chip:hover { border-color: rgb(var(--c-primary)); }
+.age-chip.on { background: rgb(var(--c-primary)); border-color: rgb(var(--c-primary)); color: #fff; }
+.age-empty { text-align: center; color: #4b5563; margin: 8px 0 24px; }
+.age-empty button { color: rgb(var(--c-deep)); font-weight: 700; text-decoration: underline; background: none; border: 0; cursor: pointer; font: inherit; }
+@media screen and (max-width: 640px) {
+  .age-chips { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; scrollbar-width: none; }
+  .age-chips::-webkit-scrollbar { display: none; }
+  .age-chip { flex: 0 0 auto; }
+}
