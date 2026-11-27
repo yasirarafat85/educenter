@@ -137,8 +137,8 @@ CREATE TABLE course_batches (
     batch_name VARCHAR(100) NOT NULL, -- এই কোর্সের নির্দিষ্ট ব্যাচ (যেমন "৫ম ব্যাচ" বা "July_26") — অ্যাডমিন-অনলি, সাইটে দেখানো হয় না; রেজিস্ট্রেশনের সময় এই মান স্ন্যাপশট হয়ে registrations.batch এ সেভ হয়
     slug VARCHAR(255) NOT NULL UNIQUE,
     image VARCHAR(500),
-    age_min TINYINT UNSIGNED NULL DEFAULT NULL, -- 👶 শিশুর বয়স থেকে (বছর); NULL = বলা নেই
-    age_max TINYINT UNSIGNED NULL DEFAULT NULL, -- 👶 বয়স পর্যন্ত; দুটোই NULL = সব বয়সের জন্য
+    age_min DECIMAL(3,1) NULL DEFAULT NULL, -- 👶 শিশুর বয়স থেকে (বছর); NULL = বলা নেই
+    age_max DECIMAL(3,1) NULL DEFAULT NULL, -- 👶 বয়স পর্যন্ত; দুটোই NULL = সব বয়সের জন্য
     price VARCHAR(50),
     old_price VARCHAR(50), -- আগের (বেশি) দাম — দিলে সাইটে কাটা দাগ + কত% ছাড় দেখায়; খালি = ছাড় দেখায় না
     secondary_fee_label VARCHAR(100) NOT NULL DEFAULT '', -- দ্বিতীয় ফি'র নাম (যেমন উপকরণ/রেজিস্ট্রেশন ফি) — ডিসপ্লে-only

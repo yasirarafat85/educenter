@@ -79,7 +79,9 @@ function render_field_input(string $key, array $f, $value, array $suggestions = 
             return $label . '<select name="' . e($key) . '" class="w-full border rounded-xl px-4 py-2.5">' . $opts . '</select>';
 
         case 'number':
-            return $label . '<input type="number" name="' . e($key) . '" value="' . e((string) $value) . '" class="w-full border rounded-xl px-4 py-2.5">';
+            // 'step' => '0.5' দিলে দশমিক চলে (নাহলে ব্রাউজার শুধু পূর্ণ সংখ্যা নেয়)
+            $stepAttr = isset($f['step']) ? ' step="' . e((string) $f['step']) . '" inputmode="decimal"' : '';
+            return $label . '<input type="number"' . $stepAttr . ' name="' . e($key) . '" value="' . e((string) $value) . '" class="w-full border rounded-xl px-4 py-2.5">';
 
         case 'date':
             return $label . '<input type="date" name="' . e($key) . '" value="' . e($value) . '" required class="w-full border rounded-xl px-4 py-2.5">';

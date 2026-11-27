@@ -1124,39 +1124,65 @@ function course_closed_terms_note(): string
 // 🔴 সংখ্যা English অঙ্কে (পাবলিক সাইটের নিয়ম)। মাইগ্রেশনের আগে কলাম নেই → সব null → কিছুই দেখায় না।
 const COURSE_AGE_MAX = 18;
 
-/** অ্যাডমিনের লেখা → 0..18 পূর্ণসংখ্যা, খালি/অবৈধ = null (বাংলা অঙ্কও চলে) */
-function course_age_int($v): ?int
+/**
+ * অ্যাডমিনের লেখা → 0..18, আধা বছর পর্যন্ত (3.5), খালি/অবৈধ = null।
+ * বাংলা অঙ্ক ও কমা-দশমিক (৩,৫) দুটোই চলে; নিকটতম 0.5-এ গোল করা হয়।
+ * (২০২৬-১১-২৭ সন্ধ্যা — ইউজারের কোর্স "3.5 থেকে 6 বছর"; আগে শুধু পূর্ণ সংখ্যা নিত)
+ */
+function course_age_num($v): ?float
 {
     $v = trim(strtr((string) $v, bn_digit_map()));
-    if ($v === '' || !preg_match('/^\d{1,2}$/', $v)) { return null; }
-    $n = (int) $v;
+    $v = str_replace(',', '.', $v);
+    if ($v === '' || !preg_match('/^\d{1,2}(\.\d{1,2})?$/', $v)) { return null; }
+    $n = round(((float) $v) * 2) / 2;
     return $n <= COURSE_AGE_MAX ? $n : null;
+}
+
+/** 3.5 → "3.5", 4.0 → "4" */
+function course_age_fmt(float $n): string
+{
+    return (floor($n) == $n) ? (string) (int) $n : rtrim(rtrim(number_format($n, 1, '.', ''), '0'), '.');
 }
 
 /** কোর্সের বয়স-সীমা [min, max] (একটা না থাকলে 0 / 18 ধরে), কিছুই না থাকলে null */
 function course_age_range(array $item): ?array
 {
-    $lo = course_age_int($item['age_min'] ?? '');
-    $hi = course_age_int($item['age_max'] ?? '');
+    $lo = course_age_num($item['age_min'] ?? '');
+    $hi = course_age_num($item['age_max'] ?? '');
     if ($lo === null && $hi === null) { return null; }
-    $lo = $lo ?? 0;
-    $hi = $hi ?? COURSE_AGE_MAX;
+    $lo = $lo ?? 0.0;
+    $hi = $hi ?? (float) COURSE_AGE_MAX;
     if ($lo > $hi) { [$lo, $hi] = [$hi, $lo]; }
     return [$lo, $hi];
 }
 
-/** কার্ডের লেখা: "4–7 বছর" / "4+ বছর" / "7 বছর পর্যন্ত" / একই হলে "5 বছর" */
+/** কার্ডের লেখা: "3.5–6 বছর" / "4+ বছর" / "7 বছর পর্যন্ত" / একই হলে "5 বছর" */
 function course_age_text(array $item): string
 {
-    $lo = course_age_int($item['age_min'] ?? '');
-    $hi = course_age_int($item['age_max'] ?? '');
+    $lo = course_age_num($item['age_min'] ?? '');
+    $hi = course_age_num($item['age_max'] ?? '');
     if ($lo !== null && $hi !== null) {
         if ($lo > $hi) { [$lo, $hi] = [$hi, $lo]; }
-        return $lo === $hi ? $lo . ' বছর' : $lo . '–' . $hi . ' বছর';
+        return $lo == $hi ? course_age_fmt($lo) . ' বছর' : course_age_fmt($lo) . '–' . course_age_fmt($hi) . ' বছর';
     }
-    if ($lo !== null) { return $lo . '+ বছর'; }
-    if ($hi !== null) { return $hi . ' বছর পর্যন্ত'; }
+    if ($lo !== null) { return course_age_fmt($lo) . '+ বছর'; }
+    if ($hi !== null) { return course_age_fmt($hi) . ' বছর পর্যন্ত'; }
     return '';
+}
+
+/** DB-র age কলাম দশমিক নেয় কিনা (migrate-course-age-half.sql চলেছে কিনা) — static ক্যাশড, ব্যর্থ হলে false */
+function course_age_decimal_ready(?PDO $db = null): bool
+{
+    static $ok = null;
+    if ($ok !== null) { return $ok; }
+    $db = $db ?: get_db();
+    try {
+        $t = $db->query("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'course_batches' AND COLUMN_NAME = 'age_min'")->fetchColumn();
+        $ok = in_array(strtolower((string) $t), ['decimal', 'float', 'double'], true);
+    } catch (Throwable $e) {
+        $ok = false;
+    }
+    return $ok;
 }
 
 /** সেটিংসের ভাগ → [['key'=>'3-5','lo'=>3,'hi'=>5,'label'=>'3–5 বছর'], ...] (ক্রম অনুযায়ী, ডুপ্লিকেট বাদ) */
@@ -1192,7 +1218,8 @@ function course_age_band_keys(array $item): array
     if ($r === null) { return ['all']; }
     $keys = [];
     foreach (course_age_bands() as $b) {
-        if ($r[0] <= $b['hi'] && $r[1] >= $b['lo']) { $keys[] = $b['key']; }
+        // ভাগ "3–5" মানে 3 থেকে 6-এর নিচে (5.5 বছরও এখানে) — তাই উপরের সীমা hi + 1, খোলা
+        if ($r[0] < $b['hi'] + 1 && $r[1] >= $b['lo']) { $keys[] = $b['key']; }
     }
     return $keys;
 }
