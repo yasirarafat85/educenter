@@ -1117,28 +1117,30 @@ function course_closed_terms_note(): string
     return 'ফি ও ক্লাসের সময় নতুন ব্যাচ খোলার সময় জানানো হবে';
 }
 
-// ── 👶 বয়স অনুযায়ী কোর্স (২০২৬-১১-২৭, ইউজারের চাওয়া) ────────────────────────────
-// ব্যাচে `age_min`/`age_max` (বছর, NULL = বলা নেই) — মাইগ্রেশন migrate-course-age.sql।
-// ভাগগুলো সেটিংসে (`course_age_bands`, প্রতি লাইনে "3-5"), কোড ছুঁতে হয় না।
-// 🔴 বয়স না দেওয়া কোর্স **সব ভাগেই দেখায়** (কোনো ফিল্টারে লুকায় না)।
+// ── 👶 বয়স অনুযায়ী কোর্স (২০২৬-১১-২৭, ২০২৬-১১-২৮-এ "বয়সের চিপ") ────────────────────
+// ব্যাচে `age_min`/`age_max` (বছর, NULL = বলা নেই) — মাইগ্রেশন migrate-course-age.sql
+// (+ দশমিকের জন্য migrate-course-age-half.sql)।
+// চিপ = শিশুর বয়স (এক বছর করে: "6 বছর" = ৬ পূর্ণ, ৭ হয়নি) — ভাগ (3–5) নয়, তাই কোনো সীমা নিয়ে গরমিল নেই।
+// 🔴 কড়া নিয়ম (ইউজারের সিদ্ধান্ত): কোর্স "a বছর" চিপে আসে শুধু যখন থেকে ≤ a < পর্যন্ত।
+//    অর্থাৎ 3.5–6 কোর্স ৩ বছরের চিপে আসে না (তখনো ৩.৫ হয়নি) আর ৬-এও না (৬-এ শেষ)।
+// 🔴 বয়স না দেওয়া কোর্স **সব চিপেই দেখায়** (কোনো ফিল্টারে লুকায় না)।
 // 🔴 সংখ্যা English অঙ্কে (পাবলিক সাইটের নিয়ম)। মাইগ্রেশনের আগে কলাম নেই → সব null → কিছুই দেখায় না।
 const COURSE_AGE_MAX = 18;
 
 /**
- * অ্যাডমিনের লেখা → 0..18, আধা বছর পর্যন্ত (3.5), খালি/অবৈধ = null।
- * বাংলা অঙ্ক ও কমা-দশমিক (৩,৫) দুটোই চলে; নিকটতম 0.5-এ গোল করা হয়।
- * (২০২৬-১১-২৭ সন্ধ্যা — ইউজারের কোর্স "3.5 থেকে 6 বছর"; আগে শুধু পূর্ণ সংখ্যা নিত)
+ * অ্যাডমিনের লেখা → 0..18, দশমিকের এক ঘর পর্যন্ত (3.8), খালি/অবৈধ = null।
+ * বাংলা অঙ্ক ও কমা-দশমিক (৩,৮) দুটোই চলে; দুই ঘর লিখলে এক ঘরে গোল হয়।
  */
 function course_age_num($v): ?float
 {
     $v = trim(strtr((string) $v, bn_digit_map()));
     $v = str_replace(',', '.', $v);
     if ($v === '' || !preg_match('/^\d{1,2}(\.\d{1,2})?$/', $v)) { return null; }
-    $n = round(((float) $v) * 2) / 2;
+    $n = round((float) $v, 1);
     return $n <= COURSE_AGE_MAX ? $n : null;
 }
 
-/** 3.5 → "3.5", 4.0 → "4" */
+/** 3.8 → "3.8", 4.0 → "4" */
 function course_age_fmt(float $n): string
 {
     return (floor($n) == $n) ? (string) (int) $n : rtrim(rtrim(number_format($n, 1, '.', ''), '0'), '.');
@@ -1185,52 +1187,40 @@ function course_age_decimal_ready(?PDO $db = null): bool
     return $ok;
 }
 
-/** সেটিংসের ভাগ → [['key'=>'3-5','lo'=>3,'hi'=>5,'label'=>'3–5 বছর'], ...] (ক্রম অনুযায়ী, ডুপ্লিকেট বাদ) */
-function course_age_bands(): array
-{
-    static $cache = null;
-    if ($cache !== null) { return $cache; }
-    $raw = (string) (get_setting('course_age_bands') ?: "3-5\n6-8\n9-12");
-    $out = [];
-    foreach (preg_split('/\r\n|\r|\n|,/', strtr($raw, bn_digit_map())) as $line) {
-        if (!preg_match('/^\s*(\d{1,2})\s*[-–—]\s*(\d{1,2})\s*$/u', $line, $m)) { continue; }
-        $lo = min((int) $m[1], (int) $m[2]);
-        $hi = max((int) $m[1], (int) $m[2]);
-        if ($hi > COURSE_AGE_MAX) { continue; }
-        $key = $lo . '-' . $hi;
-        if (!isset($out[$key])) {
-            $out[$key] = ['key' => $key, 'lo' => $lo, 'hi' => $hi, 'label' => $lo . '–' . $hi . ' বছর'];
-        }
-        if (count($out) >= 8) { break; }
-    }
-    if (!$out) {
-        foreach ([[3, 5], [6, 8], [9, 12]] as [$lo, $hi]) {
-            $out[$lo . '-' . $hi] = ['key' => $lo . '-' . $hi, 'lo' => $lo, 'hi' => $hi, 'label' => $lo . '–' . $hi . ' বছর'];
-        }
-    }
-    return $cache = array_values($out);
-}
-
-/** কোর্সটা কোন কোন ভাগে পড়ে (ঘাটতি-মিল) — বয়স না থাকলে ['all'] */
-function course_age_band_keys(array $item): array
+/**
+ * কোর্সটা কোন কোন বয়সের চিপে আসে — [3, 4, 5] (পূর্ণ বছর); বয়স না থাকলে null (= সব চিপে)।
+ * নিয়ম: থেকে ≤ a < পর্যন্ত। এক বয়সের কোর্স (6–6) → [6]।
+ * কোনো পূর্ণ বছর না পড়লে (যেমন 3.5–3.9) কোর্সটা যেন হারিয়ে না যায় → ঐ বছরের চিপে ([3])।
+ */
+function course_age_years(array $item): ?array
 {
     $r = course_age_range($item);
-    if ($r === null) { return ['all']; }
-    $keys = [];
-    foreach (course_age_bands() as $b) {
-        // ভাগ "3–5" মানে 3 থেকে 6-এর নিচে (5.5 বছরও এখানে) — তাই ভাগের উপরের সীমা hi + 1, খোলা।
-        // 🔴 কোর্সের "পর্যন্ত"-ও শেষ বিন্দু: "3.5–6" কোর্স 6 বছরে শেষ, তাই "6–8" ভাগে নয়
-        //    ($r[1] > lo, >= নয়)। শুধু এক বয়সের কোর্সে (lo == hi, যেমন "6–6") ঐ বিন্দুটাই ধরা হয়।
-        $endsAfter = $r[1] > $b['lo'] || ($r[0] == $r[1] && $r[1] >= $b['lo']);
-        if ($r[0] < $b['hi'] + 1 && $endsAfter) { $keys[] = $b['key']; }
-    }
-    return $keys;
+    if ($r === null) { return null; }
+    [$lo, $hi] = $r;
+    if ($lo == $hi) { return [(int) floor($lo)]; }
+    $out = [];
+    for ($a = (int) ceil($lo); $a < $hi && $a < COURSE_AGE_MAX; $a++) { $out[] = $a; }
+    return $out ?: [(int) floor($lo)];
+}
+
+/** চিপের চাবি: 'y6' — ?age=y6 */
+function course_age_key(int $a): string
+{
+    return 'y' . $a;
+}
+
+/** ?age= থেকে আসা চাবি বৈধ কিনা (হোয়াইটলিস্ট) */
+function course_age_key_valid(string $k): bool
+{
+    return (bool) preg_match('/^y([0-9]|1[0-7])$/', $k);
 }
 
 /** কার্ডের মোড়কে বসানোর অ্যাট্রিবিউট — courses.php-এর ফিল্টার JS এটা পড়ে */
 function course_age_attr(array $item): string
 {
-    return ' data-age="' . e(implode(' ', course_age_band_keys($item))) . '"';
+    $ys = course_age_years($item);
+    $v = $ys === null ? 'all' : implode(' ', array_map('course_age_key', $ys));
+    return ' data-age="' . e($v) . '"';
 }
 
 /** অন্তত একটা কোর্সে বয়স দেওয়া আছে কিনা (না থাকলে চিপ-সারিই দেখানো হয় না) */
@@ -1243,34 +1233,105 @@ function course_age_any(array $rows): bool
 }
 
 /**
- * "আপনার সন্তানের বয়স কত?" চিপ-সারি।
- * $mode = 'filter' → কোর্স পাতায় বোতাম (পাতার JS ছাঁকে); 'link' → হোমপেজে courses?age=… লিংক।
- * শুধু সেই ভাগ দেখায় যাতে অন্তত একটা কোর্স আছে।
+ * কোন কোন বয়সের চিপ দেখাবে — শুধু যে বয়সে অন্তত একটা কোর্স আছে।
+ * 🔴 "4+ বছর" (পর্যন্ত খালি) কোর্স 17 পর্যন্ত চিপ বানালে সারি অকারণে লম্বা হতো — তাই চিপের শেষ
+ *    সীমা = বাকি কোর্সগুলোর সবচেয়ে বড় "পর্যন্ত" (কোর্সটা অবশ্য ঐ সব চিপেই থাকে)।
+ */
+function course_age_chip_years(array $rows): array
+{
+    $cap = 0;
+    foreach ($rows as $r) {
+        $hi = course_age_num($r['age_max'] ?? '');
+        $lo = course_age_num($r['age_min'] ?? '');
+        if ($hi !== null) { $cap = max($cap, (int) ceil($hi) - 1, (int) floor($lo ?? $hi)); }
+        elseif ($lo !== null) { $cap = max($cap, (int) floor($lo)); }
+    }
+    $used = [];
+    foreach ($rows as $r) {
+        $ys = course_age_years($r);
+        if ($ys === null) { continue; }
+        foreach ($ys as $a) { if ($a <= $cap) { $used[$a] = true; } }
+    }
+    $used = array_keys($used);
+    sort($used);
+    return $used;
+}
+
+/**
+ * "আপনার সন্তানের বয়স কত?" — চিপ-সারি (আড়াআড়ি সরানো যায়, পাশে ‹ › তীর) + ড্রপডাউন।
+ * $mode = 'filter' → কোর্স পাতায় (পাতার JS ছাঁকে); 'link' → হোমপেজে courses?age=… লিংক।
+ * 🔴 চিপ ও ড্রপডাউন একই চাবি পাঠায় (একই data-age-pick / value) — দুটো আলাদা নিয়ম নয়।
  */
 function render_age_chips(array $rows, string $mode = 'filter', string $active = ''): string
 {
     if (!course_age_any($rows)) { return ''; }
-    $used = [];
-    foreach ($rows as $r) {
-        foreach (course_age_band_keys($r) as $k) { $used[$k] = true; }
-    }
-    $chips = [];
+    $years = course_age_chip_years($rows);
+    if (!$years) { return ''; }
     $mk = function (string $key, string $label) use ($mode, $active) {
-        $on = $active === $key || ($active === '' && $key === '');
         if ($mode === 'link') {
             $href = $key === '' ? 'courses' : 'courses?age=' . rawurlencode($key) . '#cix-age';
             return '<a href="' . e($href) . '" class="age-chip">' . e($label) . '</a>';
         }
+        $on = $active === $key;
         return '<button type="button" class="age-chip' . ($on ? ' on' : '') . '" data-age-pick="' . e($key) . '" aria-pressed="' . ($on ? 'true' : 'false') . '">' . e($label) . '</button>';
     };
-    $chips[] = $mk('', 'সব বয়স');
-    foreach (course_age_bands() as $b) {
-        // শুধু নির্দিষ্ট বয়সের কোর্স আছে এমন ভাগ (বয়সহীন কোর্স দিয়ে ভরা খালি ভাগ দেখানো হয় না)
-        if (!empty($used[$b['key']])) { $chips[] = $mk($b['key'], $b['label']); }
+    $chips = [$mk('', 'সব বয়স')];
+    $opts = '<option value="">সব বয়স</option>';
+    foreach ($years as $a) {
+        $k = course_age_key($a);
+        $chips[] = $mk($k, $a . ' বছর');
+        $opts .= '<option value="' . e($k) . '"' . ($active === $k ? ' selected' : '') . '>' . $a . ' বছর</option>';
     }
-    if (count($chips) < 2) { return ''; }
-    return '<div class="age-bar" id="cix-age"><div class="age-q">👶 আপনার সন্তানের বয়স কত?</div>'
-        . '<div class="age-chips" role="group" aria-label="বয়স অনুযায়ী কোর্স">' . implode('', $chips) . '</div></div>';
+    $selAttr = $mode === 'link' ? ' data-age-go' : ' data-age-select';
+    $html = '<div class="age-bar" id="cix-age">'
+        . '<div class="age-top"><div class="age-q">👶 আপনার সন্তানের বয়স কত?</div>'
+        . '<label class="age-sel-wrap"><span class="age-sr">বয়স বেছে নিন</span>'
+        . '<select class="age-sel"' . $selAttr . ' aria-label="বয়স বেছে নিন">' . $opts . '</select></label></div>'
+        . '<div class="age-scroll">'
+        . '<button type="button" class="age-arrow age-prev" aria-label="আগের বয়স" hidden>‹</button>'
+        . '<div class="age-chips" role="group" aria-label="বয়স অনুযায়ী কোর্স">' . implode('', $chips) . '</div>'
+        . '<button type="button" class="age-arrow age-next" aria-label="পরের বয়স" hidden>›</button>'
+        . '</div>'
+        . '<p class="age-hint">চিপ সরিয়ে বা উপরের তালিকা থেকে বয়স বেছে নিন — "6 বছর" মানে ৬ পূর্ণ হয়েছে, ৭ হয়নি।</p>'
+        . '</div>';
+    return $html . age_chips_script();
+}
+
+/** চিপ-সারির তীর ও হোমপেজের ড্রপডাউন — পাতায় একবারই বসে */
+function age_chips_script(): string
+{
+    static $done = false;
+    if ($done) { return ''; }
+    $done = true;
+    return <<<'JS'
+<script>
+(function () {
+    document.querySelectorAll('.age-scroll').forEach(function (wrap) {
+        var row = wrap.querySelector('.age-chips');
+        var prev = wrap.querySelector('.age-prev'), next = wrap.querySelector('.age-next');
+        if (!row || !prev || !next) return;
+        function upd() {
+            var over = row.scrollWidth > row.clientWidth + 2;
+            prev.hidden = !over || row.scrollLeft < 4;
+            next.hidden = !over || row.scrollLeft + row.clientWidth >= row.scrollWidth - 4;
+            wrap.classList.toggle('age-over', over);
+        }
+        prev.addEventListener('click', function () { row.scrollBy({ left: -row.clientWidth * 0.7, behavior: 'smooth' }); });
+        next.addEventListener('click', function () { row.scrollBy({ left: row.clientWidth * 0.7, behavior: 'smooth' }); });
+        row.addEventListener('scroll', upd, { passive: true });
+        window.addEventListener('resize', upd);
+        upd();
+        var on = row.querySelector('.age-chip.on');
+        if (on && on.scrollIntoView) { row.scrollLeft = on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2; upd(); }
+    });
+    document.querySelectorAll('select[data-age-go]').forEach(function (s) {
+        s.addEventListener('change', function () {
+            location.href = s.value ? 'courses?age=' + encodeURIComponent(s.value) + '#cix-age' : 'courses';
+        });
+    });
+})();
+</script>
+JS;
 }
 
 // ── 🔑 বিশেষ (গোপন) রেজিস্ট্রেশন লিংক (২০২৬-০৯-৩০, ইউজারের চাওয়া) ────────────────

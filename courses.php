@@ -77,7 +77,7 @@ require __DIR__ . '/includes/site-header.php';
         <?php // 👶 বয়স অনুযায়ী ছাঁকা (২০২৬-১১-২৭) — পাতা রিলোড ছাড়াই, শুধু কার্ড লুকায়।
               // বয়সহীন কোর্স সব ভাগে থাকে। ?age=3-5 দিয়ে এলে সেই ভাগ চালু অবস্থায় খোলে (হোমপেজের চিপ)।
               $ageActive = (string) ($_GET['age'] ?? '');
-              if (!in_array($ageActive, array_column(course_age_bands(), 'key'), true)) { $ageActive = ''; }
+              if (!course_age_key_valid($ageActive)) { $ageActive = ''; }
               echo render_age_chips($courses, 'filter', $ageActive); ?>
         <p id="ageEmpty" class="age-empty" hidden>এই বয়সের জন্য এখন কোনো কোর্স নেই — <button type="button" data-age-pick="">সব কোর্স দেখুন</button></p>
 
@@ -148,7 +148,9 @@ require __DIR__ . '/includes/site-header.php';
             var on = b.getAttribute('data-age-pick') === key;
             b.classList.toggle('on', on);
             b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            if (on && b.parentNode) b.parentNode.scrollLeft = b.offsetLeft - b.parentNode.clientWidth / 2 + b.offsetWidth / 2;
         });
+        document.querySelectorAll('select[data-age-select]').forEach(function (s) { s.value = key; });
         try {
             var u = new URL(location.href);
             if (key) u.searchParams.set('age', key); else u.searchParams.delete('age');
@@ -157,6 +159,10 @@ require __DIR__ . '/includes/site-header.php';
     }
     picks.forEach(function (b) {
         b.addEventListener('click', function () { apply(b.getAttribute('data-age-pick') || ''); });
+    });
+    // ড্রপডাউন — চিপের হুবহু একই চাবি, একই apply()
+    document.querySelectorAll('select[data-age-select]').forEach(function (s) {
+        s.addEventListener('change', function () { apply(s.value || ''); });
     });
     var start = <?= json_encode($ageActive) ?>;
     if (start) apply(start);

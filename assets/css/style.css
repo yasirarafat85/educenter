@@ -1318,16 +1318,27 @@ a.pg-link:hover { background: rgb(var(--c-tint)); transform: translateY(-1px); }
 @media (hover: none) { .hb-btn:hover { transform:none; box-shadow:0 6px 14px rgba(0,0,0,.14); } }
 
 /* ── 👶 বয়স অনুযায়ী কোর্স (২০২৬-১১-২৭) — courses.php ও হোমপেজ ─────────────── */
-.age-bar { margin: 0 0 24px; padding: 14px 16px; border-radius: 20px; background: rgb(var(--c-tint)); border: 1px solid rgb(var(--c-border)); scroll-margin-top: 90px; }
-.age-q { font-weight: 800; font-size: 16px; color: rgb(var(--c-deep)); margin-bottom: 10px; text-align: center; }
-.age-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.age-chip { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 18px; border-radius: 9999px; font-size: 15px; font-weight: 700; background: #fff; color: rgb(var(--c-deep)); border: 2px solid rgb(var(--c-border)); text-decoration: none; cursor: pointer; white-space: nowrap; font-family: inherit; }
+.age-bar { margin: 0 0 24px; padding: 16px 18px; border-radius: 20px; background: linear-gradient(135deg, rgb(var(--c-tint)), #fff); border: 2px solid rgb(var(--c-primary) / .35); box-shadow: 0 6px 20px rgb(var(--c-primary) / .12); scroll-margin-top: 90px; }
+.age-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; margin-bottom: 12px; }
+.age-q { font-weight: 800; font-size: 18px; color: rgb(var(--c-deep)); text-align: center; }
+.age-sel-wrap { display: inline-flex; min-width: 0; }
+.age-sel { min-height: 44px; padding: 8px 36px 8px 14px; border-radius: 12px; border: 2px solid rgb(var(--c-primary)); background: #fff; color: rgb(var(--c-deep)); font-size: 16px; font-weight: 700; font-family: inherit; cursor: pointer; max-width: 100%; }
+.age-scroll { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.age-chips { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scroll-behavior: smooth; padding: 2px 2px 6px; scrollbar-width: none; flex: 1 1 auto; min-width: 0; }
+.age-chips::-webkit-scrollbar { display: none; }
+.age-scroll:not(.age-over) .age-chips { justify-content: center; }
+.age-chip { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 44px; padding: 8px 18px; border-radius: 9999px; font-size: 15px; font-weight: 700; background: #fff; color: rgb(var(--c-deep)); border: 2px solid rgb(var(--c-border)); text-decoration: none; cursor: pointer; white-space: nowrap; font-family: inherit; }
 .age-chip:hover { border-color: rgb(var(--c-primary)); }
 .age-chip.on { background: rgb(var(--c-primary)); border-color: rgb(var(--c-primary)); color: #fff; }
+.age-arrow { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 9999px; border: 2px solid rgb(var(--c-primary)); background: #fff; color: rgb(var(--c-deep)); font-size: 22px; font-weight: 800; line-height: 1; cursor: pointer; font-family: inherit; }
+.age-arrow[hidden] { display: none; }
+.age-hint { margin: 6px 0 0; text-align: center; font-size: 13px; color: #4b5563; }
 .age-empty { text-align: center; color: #4b5563; margin: 8px 0 24px; }
 .age-empty button { color: rgb(var(--c-deep)); font-weight: 700; text-decoration: underline; background: none; border: 0; cursor: pointer; font: inherit; }
-@media screen and (max-width: 640px) {
-  .age-chips { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; scrollbar-width: none; }
-  .age-chips::-webkit-scrollbar { display: none; }
-  .age-chip { flex: 0 0 auto; }
+@media screen and (max-width: 480px) {
+  .age-bar { padding: 14px 12px; }
+  .age-q { font-size: 16px; }
+  .age-sel-wrap, .age-sel { width: 100%; }
+  .age-arrow { width: 34px; height: 34px; font-size: 20px; }
 }
+.age-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
