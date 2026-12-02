@@ -593,8 +593,8 @@ require __DIR__ . '/includes/layout-top.php';
     <?php if ($kind === 'doc' && $seeds):
         $seedNew = array_filter($seeds, fn($x) => $x['state'] === 'new'); ?>
     <div class="mk-card">
-        <p class="font-bold text-gray-800">📥 তৈরি করা কোর্সের তথ্য (<?= count($seeds) ?>টি কোর্স)</p>
-        <p class="mk-hint">প্রতিটা কোর্সের পুরো তথ্য আর সাধারণ প্রশ্নোত্তর আগে থেকে সাজানো আছে। বসানোর পর নিচের তালিকা থেকে যেকোনোটা খুলে বদলাতে পারবেন।</p>
+        <p class="font-bold text-gray-800">📥 তৈরি করা ডকুমেন্ট (<?= count($seeds) ?>টি)</p>
+        <p class="mk-hint">প্রতিটা কোর্সের পুরো তথ্য, সব কোর্সের সাধারণ নিয়ম (পেমেন্ট, গ্রুপ, অ্যাকাউন্ট, পার্সেল) আর প্রশ্নোত্তর আগে থেকে সাজানো আছে। বসানোর পর নিচের তালিকা থেকে যেকোনোটা খুলে বদলাতে পারবেন।</p>
         <ul class="text-sm text-gray-700" style="margin:8px 0;display:grid;gap:4px">
             <?php foreach ($seeds as $sd): ?>
             <li class="mk-row" style="justify-content:space-between;gap:8px">
@@ -617,7 +617,7 @@ require __DIR__ . '/includes/layout-top.php';
         <?php if ($seedNew): ?>
         <form method="post" action="<?= e(mk_back('kb', ['kind' => 'doc', 'action' => 'seed-import'])) ?>">
             <?= csrf_field() ?>
-            <button type="submit" class="mk-btn bg-indigo-600 text-white">📥 <?= count($seedNew) ?>টি কোর্সের তথ্য এক চাপে বসান</button>
+            <button type="submit" class="mk-btn bg-indigo-600 text-white">📥 <?= count($seedNew) ?>টি ডকুমেন্ট এক চাপে বসান</button>
         </form>
         <?php else: ?>
             <p class="mk-hint">✅ সবগুলো বসানো আছে।</p>

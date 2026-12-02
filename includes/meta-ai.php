@@ -645,7 +645,7 @@ function mai_full_prompt(PDO $db, ?string $channel, string $query): string
  */
 function mai_seed_files(): array
 {
-    return ['play-based-math', 'play-group', 'art-basic', 'art-pre-advance', 'pre-school', 'junior-kids', 'creative-kids', 'bangla-reading'];
+    return ['play-based-math', 'play-group', 'art-basic', 'art-pre-advance', 'pre-school', 'junior-kids', 'creative-kids', 'bangla-reading', 'general-rules'];
 }
 
 /** ['key','title','body','state' => new|have|changed|removed] — 'removed' = আগে বসিয়ে অ্যাডমিন মুছে দিয়েছেন (আর ফেরে না);
