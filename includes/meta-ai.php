@@ -174,11 +174,83 @@ function mai_type_chip(string $type): string
     return '<span class="mi-ct" style="background:' . $t[1] . ';color:' . $t[2] . '">' . e($t[0]) . '</span>';
 }
 
-/** প্রশংসার জবাব — সেটিংস থেকে, খালি হলে ডিফল্ট */
+/** প্রশংসার জবাবের তালিকা — সেটিংসে প্রতি লাইনে একটা (খালি হলে ডিফল্ট) */
+function mai_thanks_lines(): array
+{
+    $out = [];
+    foreach (preg_split('/\R/u', (string) get_setting('meta_thanks_text')) ?: [] as $l) {
+        $l = trim($l);
+        if ($l !== '') { $out[] = $l; }
+        if (count($out) >= 30) { break; }
+    }
+    return $out ?: ['আপনার সুন্দর মন্তব্যের জন্য অনেক ধন্যবাদ ❤️ পাশে থাকবেন।'];
+}
+
+/** প্রশংসার জবাব — তালিকা থেকে এলোমেলোভাবে একটা (সবাইকে হুবহু একই লেখা গেলে বট-বট লাগে) */
 function mai_thanks_text(): string
 {
-    $t = trim((string) get_setting('meta_thanks_text'));
-    return $t !== '' ? $t : 'আপনার সুন্দর মন্তব্যের জন্য অনেক ধন্যবাদ ❤️ পাশে থাকবেন।';
+    $l = mai_thanks_lines();
+    return $l[array_rand($l)];
+}
+
+/** প্রশংসার কমেন্টে নিজে থেকে ধন্যবাদ? 🔴 ডিফল্টে বন্ধ — শুধু '1' হলে */
+function mai_auto_thanks_on(): bool
+{
+    return get_setting('meta_auto_thanks_on') === '1';
+}
+
+/** স্প্যাম কমেন্ট নিজে থেকে লুকানো? 🔴 ডিফল্টে বন্ধ — শুধু '1' হলে */
+function mai_spam_hide_on(): bool
+{
+    return get_setting('meta_spam_hide_on') === '1';
+}
+
+/**
+ * কমেন্টের নিয়ম-ভিত্তিক অটো কাজ (AI নয়, খরচ ০) — ওয়েবহুক থেকে।
+ *   $phase 'spam'   → স্প্যাম লুকানো (নিয়ম/AI-র আগে, যাতে স্প্যামে কেউ উত্তর না দেয়)
+ *   $phase 'thanks' → প্রশংসায় ধন্যবাদ (নিয়মের পরে — নিয়ম মিললে সেটাই জেতে)
+ * 🔴 দুটোই আলাদা সুইচে, ডিফল্টে বন্ধ। অভিযোগ কখনো নয়। ঘণ্টার সীমা mkb_comment_cap_reached()।
+ * ফেরত: কয়টা কাজ হলো
+ */
+function mai_comment_auto(PDO $db, array $items, string $phase): int
+{
+    $on = $phase === 'spam' ? mai_spam_hide_on() : mai_auto_thanks_on();
+    if (!$items || !$on || !meta_configured() || !meta_ready($db)) { return 0; }
+    $done = 0;
+    foreach ($items as $it) {
+        if (($it['type'] ?? '') !== 'comment' || $done >= 10) { continue; }
+        $cid = (string) ($it['comment_id'] ?? '');
+        $type = mai_classify((string) ($it['text'] ?? ''));
+        if ($cid === '' || $type !== ($phase === 'spam' ? 'spam' : 'praise')) { continue; }
+        try {
+            $st = $db->prepare("SELECT * FROM meta_comments WHERE comment_id = :c AND is_page = 0 AND status = 'new'");
+            $st->execute(['c' => $cid]);
+            $cm = $st->fetch();
+            if (!$cm || mkb_comment_cap_reached($db)) { continue; }
+            if ($phase === 'spam') {
+                $r = meta_hide_comment($db, $cm, true, '🤖 অটো');
+                mkb_log($db, null, 'hide', $cid, $r['ok'], $r['error']);
+                if ($r['ok']) { $done++; }
+                continue;
+            }
+            // আগে কেউ (নিয়ম/AI) উত্তর দিয়ে থাকলে নয়
+            $st = $db->prepare("SELECT COUNT(*) FROM meta_auto_log WHERE channel = 'comment' AND target = :t");
+            $st->execute(['t' => $cid]);
+            if ((int) $st->fetchColumn() > 0) { continue; }
+            // পেইজের নিজের উত্তরের নিচে "ধন্যবাদ" লিখলে আবার ধন্যবাদ নয় (ধন্যবাদ-ধন্যবাদ চক্র ঠেকাতে)
+            if (trim((string) ($cm['parent_id'] ?? '')) !== '') {
+                $st = $db->prepare('SELECT is_page FROM meta_comments WHERE comment_id = :p');
+                $st->execute(['p' => (string) $cm['parent_id']]);
+                if ((int) $st->fetchColumn() === 1) { continue; }
+            }
+            $r = meta_reply_comment($db, $cm, mai_thanks_text(), '🤖 অটো', 'auto');
+            mkb_log($db, null, 'comment', $cid, $r['ok'], $r['error']);
+            if ($r['ok']) { $done++; }
+        } catch (Throwable $e) {
+            error_log('meta comment auto: ' . $e->getMessage());
+        }
+    }
+    return $done;
 }
 
 /** ডকুমেন্টের প্রস্তুত বার্তাগুলো (চিহ্নের মাঝের লেখা) — শুধু দেখানো/সতর্ক করার জন্য */
@@ -888,7 +960,14 @@ function mai_comment_input(PDO $db, array $cm): array
         $post = trim((string) ($st->fetchColumn() ?: ''));
     } catch (Throwable $e) {}
     $q = trim((string) ($cm['message'] ?? ''));
-    $content = ($post !== '' ? "পোস্টের লেখা:\n" . mb_substr($post, 0, 1500) . "\n\n" : '')
+    // 📚 অ্যাডমিন পোস্টটার সাথে কোর্স জুড়ে দিলে — AI জানে কোন কোর্সের কথা হচ্ছে
+    $course = '';
+    if ($b = meta_post_batch($db, (string) ($cm['post_id'] ?? ''))) {
+        $cv = meta_course_vars($b);
+        $course = 'এই পোস্টটা যে কোর্সের: ' . $cv['course'] . (course_reg_open($b) ? ' — ভর্তি চলছে, রেজিস্ট্রেশনের লিংক: ' : ' — এখন ভর্তি বন্ধ, আগ্রহ জানানোর লিংক: ')
+            . $cv['course_link'] . "\n\n";
+    }
+    $content = $course . ($post !== '' ? "পোস্টের লেখা:\n" . mb_substr($post, 0, 1500) . "\n\n" : '')
         . 'কমেন্ট' . (trim((string) ($cm['from_name'] ?? '')) !== '' ? ' (' . trim((string) $cm['from_name']) . ')' : '') . ":\n" . $q;
     return ['messages' => $q !== '' ? [['role' => 'user', 'content' => $content]] : [], 'ref' => 'c' . $cm['comment_id'], 'question' => $q];
 }
@@ -1062,7 +1141,11 @@ function mai_handle_fresh(PDO $db, array $items): array
                 $g = mai_generate($db, $in['messages'], 'comment', $cid, $in['ref'], $mode === 'auto' ? 'auto' : 'draft');
                 if (!$g['ok']) { continue; }
                 $gImg = (int) ($g['image_id'] ?? 0);
-                if ($mode === 'auto' && !$g['human'] && meta_configured()) {
+                if ($mode === 'auto' && !$g['human'] && meta_configured() && mkb_comment_cap_reached($db)) {
+                    mai_save_draft($db, 'comment', $cid, $in['ref'], $in['question'], $g['text'], false,
+                        'এক ঘণ্টায় কমেন্টে ' . MKB_MAX_COMMENT_AUTO_PER_HOUR . 'টার বেশি অটো-উত্তর নয় — তাই খসড়া হয়ে আছে', $gImg);
+                    $out['drafts']++;
+                } elseif ($mode === 'auto' && !$g['human'] && meta_configured()) {
                     $im = $gImg ? mimg_get($db, $gImg) : null;
                     $r = meta_reply_comment($db, $cm, $g['text'], '🤖 AI', 'ai', $im ? mimg_url((string) $im['file_path']) : '');
                     if ($r['ok']) { if ($im) { mimg_used($db, $gImg); } $out['sent']++; continue; }

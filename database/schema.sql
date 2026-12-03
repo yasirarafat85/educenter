@@ -1093,6 +1093,8 @@ CREATE TABLE IF NOT EXISTS meta_comments (
     replied_at    DATETIME     NULL,
     private_reply_at DATETIME  NULL,
     private_reply_by VARCHAR(100) NULL,
+    hidden_at     DATETIME     NULL,
+    hidden_by     VARCHAR(100) NULL,
     created_at    DATETIME     DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_meta_comment (comment_id),
     KEY idx_meta_cstatus (status, commented_at),
@@ -1105,7 +1107,8 @@ CREATE TABLE IF NOT EXISTS meta_posts (
     message     TEXT         NULL,
     permalink   VARCHAR(255) NULL,
     posted_at   DATETIME     NULL,
-    fetched_at  DATETIME     DEFAULT CURRENT_TIMESTAMP
+    fetched_at  DATETIME     DEFAULT CURRENT_TIMESTAMP,
+    batch_id    INT          NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
@@ -1142,6 +1145,7 @@ CREATE TABLE IF NOT EXISTS meta_rules (
     last_hit_at  DATETIME     NULL,
     created_at   DATETIME     DEFAULT CURRENT_TIMESTAMP,
     image_id     INT          NULL,
+    private_reply TEXT        NULL,
     KEY idx_meta_rules (is_active, sort_order)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

@@ -525,6 +525,98 @@ function meta_private_reply(PDO $db, array $comment, string $text, string $by, s
     return ['ok' => true, 'error' => '', 'psid' => $psid];
 }
 
+/* ─────────── কমেন্ট লুকানো · পোস্টের কোর্স (migrate-meta-comment-auto.sql) ─────────── */
+
+/** "লুকানো" মনে রাখার ঘর আছে? */
+function meta_hide_ready(?PDO $db = null): bool
+{
+    static $ok = null;
+    if ($ok === null) { $ok = db_has_column($db ?: get_db(), 'meta_comments', 'hidden_at'); }
+    return $ok;
+}
+
+/** পোস্টের সাথে কোর্স জোড়ার ঘর আছে? */
+function meta_post_course_ready(?PDO $db = null): bool
+{
+    static $ok = null;
+    if ($ok === null) { $ok = db_has_column($db ?: get_db(), 'meta_posts', 'batch_id'); }
+    return $ok;
+}
+
+/**
+ * ফেসবুকে কমেন্ট লুকানো/আবার দেখানো (মোছা নয় — লুকানো কমেন্ট শুধু লেখক ও তাঁর বন্ধুরা দেখেন)।
+ * 🔴 লুকালে কমেন্টটা কাজের তালিকা থেকে সরে ("done"); আবার দেখালে অবস্থা বদলায় না।
+ * ফেরত: ['ok', 'error']
+ */
+function meta_hide_comment(PDO $db, array $comment, bool $hide, string $by): array
+{
+    if (!empty($comment['is_page'])) { return ['ok' => false, 'error' => 'পেইজের নিজের কমেন্ট লুকানো হয় না।']; }
+    if (($comment['status'] ?? '') === 'removed') { return ['ok' => false, 'error' => 'কমেন্টটা ফেসবুক থেকে মুছে ফেলা হয়েছে।']; }
+    $r = meta_graph('POST', (string) $comment['comment_id'], [], ['is_hidden' => $hide]);
+    if (!$r['ok']) { return ['ok' => false, 'error' => 'ফেসবুক ' . ($hide ? 'লুকাতে' : 'আবার দেখাতে') . ' দেয়নি: ' . $r['error']]; }
+    $now = date('Y-m-d H:i:s');
+    if (meta_hide_ready($db)) {
+        $db->prepare('UPDATE meta_comments SET hidden_at = :at, hidden_by = :b WHERE id = :id')
+           ->execute(['at' => $hide ? $now : null, 'b' => $hide ? $by : null, 'id' => (int) $comment['id']]);
+    }
+    if ($hide) {
+        $db->prepare("UPDATE meta_comments SET status = 'done' WHERE id = :id AND status = 'new'")->execute(['id' => (int) $comment['id']]);
+    }
+    return ['ok' => true, 'error' => ''];
+}
+
+/** পোস্টের সাথে জোড়া কোর্স-ব্যাচ (কোর্সের নামসহ), নাহলে null */
+function meta_post_batch(PDO $db, string $postId): ?array
+{
+    static $cache = [];
+    if ($postId === '' || !meta_post_course_ready($db)) { return null; }
+    if (array_key_exists($postId, $cache)) { return $cache[$postId]; }
+    try {
+        $st = $db->prepare('SELECT cb.*, c.title FROM meta_posts p JOIN course_batches cb ON cb.id = p.batch_id
+                            JOIN courses c ON c.id = cb.course_id WHERE p.post_id = :p');
+        $st->execute(['p' => $postId]);
+        $cache[$postId] = $st->fetch() ?: null;
+    } catch (Throwable $e) { $cache[$postId] = null; }
+    return $cache[$postId];
+}
+
+/**
+ * পোস্টের সাথে কোর্স জোড়া / খোলা ($batchId = 0)। 🔴 ব্যাচটা DB-তে সত্যিই আছে কিনা যাচাই করে (POST-এ ভরসা নয়)।
+ * পোস্টের সারি না থাকলে খালি সারি বসে (message NULL — লেখাটা পরে meta_fill_posts() আনে)।
+ */
+function meta_set_post_batch(PDO $db, string $postId, int $batchId): bool
+{
+    if ($postId === '' || !meta_post_course_ready($db)) { return false; }
+    if ($batchId > 0) {
+        $st = $db->prepare('SELECT COUNT(*) FROM course_batches WHERE id = :id');
+        $st->execute(['id' => $batchId]);
+        if ((int) $st->fetchColumn() === 0) { return false; }
+    }
+    $st = $db->prepare('SELECT COUNT(*) FROM meta_posts WHERE post_id = :p');
+    $st->execute(['p' => $postId]);
+    if ((int) $st->fetchColumn() === 0) {
+        $db->prepare('INSERT INTO meta_posts (post_id) VALUES (:p)')->execute(['p' => mb_substr($postId, 0, 100)]);
+    }
+    $db->prepare('UPDATE meta_posts SET batch_id = :b WHERE post_id = :p')->execute(['b' => $batchId > 0 ? $batchId : null, 'p' => $postId]);
+    return true;
+}
+
+/**
+ * কোর্সের তথ্য উত্তরে বসানোর জন্য — {course} {course_link} {price}।
+ * 🔴 ভর্তি বন্ধ হলে লিংক আগ্রহ-ফর্মের, দাম দেখানো হয় না (course_hide_terms-এর নীতি)।
+ */
+function meta_course_vars(?array $b): array
+{
+    $site = rtrim(SITE_URL, '/');
+    if (!$b) { return ['course' => '', 'course_link' => $site . '/courses', 'price' => '']; }
+    $open = course_reg_open($b);
+    return [
+        'course'      => trim((string) ($b['title'] ?? '')),
+        'course_link' => $site . ($open ? '/course-register?course_id=' : '/course-interest?course_id=') . (int) $b['id'],
+        'price'       => $open ? trim((string) ($b['price'] ?? '')) : 'এখন ভর্তি বন্ধ — আগ্রহ জানিয়ে রাখুন',
+    ];
+}
+
 /* ───────────────────────── পুরনো তথ্য আনা ───────────────────────── */
 
 /** পুরনো কথোপকথন — সর্বশেষ META_IMPORT_CONVERSATIONS টি। ফেরত: ['ok', 'error', 'new' => n] */
@@ -609,7 +701,7 @@ function meta_fill_posts(PDO $db, int $max = 5): void
     if (!meta_configured()) { return; }
     try {
         $ids = $db->query("SELECT DISTINCT c.post_id FROM meta_comments c LEFT JOIN meta_posts p ON p.post_id = c.post_id
-                           WHERE c.post_id IS NOT NULL AND p.post_id IS NULL LIMIT " . (int) $max)->fetchAll(PDO::FETCH_COLUMN);
+                           WHERE c.post_id IS NOT NULL AND (p.post_id IS NULL OR p.message IS NULL) LIMIT " . (int) $max)->fetchAll(PDO::FETCH_COLUMN);
     } catch (Throwable $e) { return; }
     $t0 = microtime(true);
     foreach ($ids as $pid) {

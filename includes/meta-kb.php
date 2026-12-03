@@ -19,7 +19,8 @@ require_once __DIR__ . '/meta.php';
 const MKB_COOLDOWN_HOURS   = 12;   // একই মানুষকে একই নিয়মে আবার অটো-উত্তর কত ঘণ্টা পরে
 const MKB_MAX_AUTO_PER_HOUR = 3;   // এক কথোপকথনে ঘণ্টায় সর্বোচ্চ অটো-উত্তর (লুপ ঠেকাতে)
 const MKB_HUMAN_QUIET_MIN  = 30;   // মানুষ উত্তর দিলে এত মিনিট অটো চুপ
-const MKB_MAX_AUTO_PER_RUN = 5;    // এক ওয়েবহুকে সর্বোচ্চ কয়টা অটো-উত্তর
+const MKB_MAX_AUTO_PER_RUN = 5;
+const MKB_MAX_COMMENT_AUTO_PER_HOUR = 30; // কমেন্টে ঘণ্টায় সর্বোচ্চ অটো কাজ (উত্তর + লুকানো মিলিয়ে)    // এক ওয়েবহুকে সর্বোচ্চ কয়টা অটো-উত্তর
 const MKB_DOC_MAX_CHARS    = 60000;
 const MKB_MIN_ANSWER_CHARS = 12;   // এর চেয়ে ছোট উত্তর ("ধন্যবাদ") থেকে প্রস্তাব নয়
 const MKB_SUGGEST_MIN      = 0.34;
@@ -124,14 +125,21 @@ function mkb_score(array $q, array $c): float
     return $hit / sqrt(count($q) * count($c));
 }
 
-/** উত্তরের {name}/{courses}/{site}/{whatsapp} বসানো */
+/** উত্তরের {name}/{courses}/{site}/{whatsapp} + পোস্টের কোর্স {course}/{course_link}/{price} (বাংলা নামেও) বসানো */
 function mkb_fill(string $reply, array $vars): string
 {
     $map = [];
-    foreach (['name', 'courses', 'site', 'whatsapp'] as $k) { $map['{' . $k . '}'] = (string) ($vars[$k] ?? ''); }
+    foreach (['name', 'courses', 'site', 'whatsapp', 'course', 'course_link', 'price'] as $k) { $map['{' . $k . '}'] = (string) ($vars[$k] ?? ''); }
+    foreach (mkb_placeholder_aliases() as $bn => $k) { $map['{' . $bn . '}'] = (string) ($vars[$k] ?? ''); }
     $out = strtr($reply, $map);
     $out = preg_replace("/[ \t]+\n/", "\n", $out) ?? $out;
     return trim(preg_replace("/\n{3,}/", "\n\n", $out) ?? $out);
+}
+
+/** বাংলা নামের ঘর → আসল চাবি */
+function mkb_placeholder_aliases(): array
+{
+    return ['নাম' => 'name', 'কোর্সগুলো' => 'courses', 'কোর্স' => 'course', 'কোর্সের লিংক' => 'course_link', 'দাম' => 'price'];
 }
 
 /** ডকুমেন্টের লেখা পরিষ্কার: লাইন-শেষ এক রকম, কন্ট্রোল অক্ষর বাদ, সীমা */
@@ -272,10 +280,10 @@ function mkb_courses_text(PDO $db): string
     return $txt;
 }
 
-function mkb_vars(PDO $db, ?string $name = null): array
+function mkb_vars(PDO $db, ?string $name = null, ?array $batch = null): array
 {
     $wa = normalize_bd_whatsapp(get_setting('contact_whatsapp'));
-    return [
+    return meta_course_vars($batch) + [
         'name'     => trim((string) $name),
         'courses'  => mkb_courses_text($db),
         'site'     => rtrim(SITE_URL, '/'),
@@ -289,11 +297,11 @@ function mkb_vars(PDO $db, ?string $name = null): array
  * একটা মেসেজ/কমেন্টের জন্য প্রস্তাবিত উত্তর — মিলে যাওয়া নিয়ম + ভান্ডারের ৩টা কাছাকাছি প্রশ্নোত্তর।
  * ফেরত: [['from' => 'rule'|'kb', 'label', 'text'], ...] — কিছুই পাঠানো হয় না।
  */
-function mkb_suggest(PDO $db, string $text, string $channel, ?string $name = null): array
+function mkb_suggest(PDO $db, string $text, string $channel, ?string $name = null, ?array $batch = null): array
 {
     if (!mkb_ready($db) || trim($text) === '') { return []; }
     $out = [];
-    $vars = mkb_vars($db, $name);
+    $vars = mkb_vars($db, $name, $batch);
     $rule = mkb_rule_pick(mkb_rules($db), $text, $channel);
     if ($rule) {
         $img = mkb_rule_image($db, $rule);
@@ -354,6 +362,41 @@ function mkb_auto_message_allowed(PDO $db, int $contactId, string $psid, int $ru
  * ওয়েবহুকে এইমাত্র আসা মেসেজ/কমেন্টে অটো-উত্তর। $items = meta_ingest()-এর 'fresh'।
  * ফেরত: পাঠানো উত্তরের সংখ্যা। 🔴 সুইচ বন্ধ বা নিয়ম "অটো" না হলে কিছুই পাঠায় না।
  */
+/** ইনবক্সে পাঠানোর পর কমেন্টে যে ছোট লেখা যায় — সেটিংস থেকে (দাম কখনো নয়) */
+function mkb_inbox_public_text(): string
+{
+    $t = trim((string) get_setting('meta_inbox_public_text'));
+    return $t !== '' ? $t : 'ইনবক্স চেক করবেন প্লিজ';
+}
+
+/** এই মানুষকে এই পোস্টের কোনো কমেন্ট থেকে আগেই ইনবক্সে পাঠানো হয়েছে? (একই পোস্টে একবারই) */
+function mkb_inbox_sent_same_post(PDO $db, array $cm): bool
+{
+    $from = (string) ($cm['from_id'] ?? ''); $post = (string) ($cm['post_id'] ?? '');
+    if ($from === '' || $post === '' || !meta_private_ready($db)) { return false; }
+    $st = $db->prepare('SELECT COUNT(*) FROM meta_comments WHERE post_id = :p AND from_id = :f AND id <> :id AND private_reply_at IS NOT NULL');
+    $st->execute(['p' => $post, 'f' => $from, 'id' => (int) $cm['id']]);
+    return (int) $st->fetchColumn() > 0;
+}
+
+/**
+ * কমেন্টে অটো কাজের ঘণ্টার সীমা — নিয়ম/AI/ধন্যবাদের উত্তর আর স্প্যাম লুকানো মিলিয়ে MKB_MAX_COMMENT_AUTO_PER_HOUR।
+ * (হঠাৎ কোনো পোস্টে শত শত কমেন্ট এলে পেইজ যেন বট-আচরণের জন্য আটকে না যায়)
+ */
+function mkb_comment_cap_reached(PDO $db): bool
+{
+    $since = date('Y-m-d H:i:s', time() - 3600);
+    try {
+        $st = $db->prepare("SELECT COUNT(*) FROM meta_comments WHERE is_page = 1 AND source IN ('auto','ai') AND commented_at >= :s");
+        $st->execute(['s' => $since]);
+        $n = (int) $st->fetchColumn();
+        $st = $db->prepare("SELECT COUNT(*) FROM meta_auto_log WHERE channel = 'hide' AND ok = 1 AND sent_at >= :s");
+        $st->execute(['s' => $since]);
+        $n += (int) $st->fetchColumn();
+    } catch (Throwable $e) { return false; }
+    return $n >= MKB_MAX_COMMENT_AUTO_PER_HOUR;
+}
+
 /** নিয়মের সাথে জোড়া ছবি (চালু থাকলে), নাহলে null */
 function mkb_rule_image(PDO $db, array $rule): ?array
 {
@@ -395,9 +438,22 @@ function mkb_auto_respond(PDO $db, array $items): int
                 $st = $db->prepare("SELECT * FROM meta_comments WHERE comment_id = :c AND is_page = 0 AND status = 'new'");
                 $st->execute(['c' => $cid]);
                 $cm = $st->fetch();
-                if (!$cm) { continue; }
-                $reply = mkb_fill((string) $rule['reply'], mkb_vars($db, $cm['from_name'] ?? null));
+                if (!$cm || mkb_comment_cap_reached($db)) { continue; }
+                $vars = mkb_vars($db, $cm['from_name'] ?? null, meta_post_batch($db, (string) ($cm['post_id'] ?? '')));
+                $reply = mkb_fill((string) $rule['reply'], $vars);
                 $img = mkb_rule_image($db, $rule);
+                // 📩 "কমেন্ট করুন, ইনবক্সে বিস্তারিত" — নিয়মে ইনবক্সের লেখা থাকলে আগে ইনবক্সে, তারপর কমেন্টে ছোট লেখা।
+                // 🔴 ইনবক্সে না গেলে "ইনবক্স চেক করুন" লেখা হয় না — তখন নিয়মের সাধারণ উত্তরটাই (ছোট তথ্য + লিংক) যায়।
+                $pm = trim((string) ($rule['private_reply'] ?? ''));
+                if ($pm !== '') {
+                    if (mkb_inbox_sent_same_post($db, $cm)) {
+                        $reply = mkb_inbox_public_text(); $img = null; // একই মানুষ একই পোস্টে — ইনবক্সে আগেই গেছে
+                    } else {
+                        $pr = meta_private_reply($db, $cm, mkb_fill($pm, $vars), '🤖 অটো', 'auto');
+                        mkb_log($db, null, 'inbox', $cid, $pr['ok'], $pr['error']);
+                        if ($pr['ok']) { $reply = mkb_inbox_public_text(); $img = null; }
+                    }
+                }
                 $r = meta_reply_comment($db, $cm, $reply, '🤖 অটো', 'auto', $img ? mimg_url((string) $img['file_path']) : '');
                 if ($img && $r['ok']) { mimg_used($db, (int) $img['id']); }
                 mkb_log($db, (int) $rule['id'], 'comment', $cid, $r['ok'], $r['error']);

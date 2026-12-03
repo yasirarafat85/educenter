@@ -53,6 +53,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== '') {
         redirect(mk_back('rules'));
     }
 
+    // ── কমেন্ট অটোমেশন: স্প্যাম লুকানো · প্রশংসায় ধন্যবাদ · ইনবক্সের পর কমেন্টের লেখা (শুধু মূল অ্যাডমিন) ──
+    if ($action === 'c-auto') {
+        if (!admin_is_super()) { set_flash('error', 'কমেন্টের অটো কাজ চালু/বন্ধ শুধু মূল অ্যাডমিন পারেন।'); redirect(mk_back('rules') . '#mk-cauto'); }
+        $pub = mb_substr(trim(preg_replace('/\s+/u', ' ', (string) ($_POST['inbox_public'] ?? ''))), 0, 200);
+        update_setting('meta_spam_hide_on', !empty($_POST['spam_hide']) ? '1' : '0');
+        update_setting('meta_auto_thanks_on', !empty($_POST['auto_thanks']) ? '1' : '0');
+        update_setting('meta_inbox_public_text', $pub);
+        set_flash('success', '✅ কমেন্টের অটো কাজের সেটিংস সংরক্ষণ হলো।');
+        redirect(mk_back('rules') . '#mk-cauto');
+    }
+
     // ── নিয়ম সেভ ──
     if ($action === 'rule-save') {
         $id = (int) ($_POST['id'] ?? 0);
@@ -74,6 +85,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== '') {
         } else {
             $db->prepare('INSERT INTO meta_rules (keywords, reply, channel, mode, is_active, sort_order) VALUES (:k, :r, :c, :m, :a, :s)')->execute($p);
             $id = (int) $db->lastInsertId();
+        }
+        if (db_has_column($db, 'meta_rules', 'private_reply')) {
+            $pm = mb_substr(trim(str_replace("\r\n", "\n", (string) ($_POST['private_reply'] ?? ''))), 0, 2000);
+            $db->prepare('UPDATE meta_rules SET private_reply = :p WHERE id = :id')->execute(['p' => $pm !== '' ? $pm : null, 'id' => $id]);
         }
         if (mimg_col($db, 'meta_rules')) {
             // 🔴 শুধু সংগ্রহে সত্যিই থাকা ছবি (POST-এর নম্বরে ভরসা নয়)
@@ -161,10 +176,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== '') {
     // ── প্রশংসার জবাবের লেখা (ধাপ ৪) — ইনবক্সের "❤️ ধন্যবাদ জানান" বোতামে বসে, নিজে পাঠায় না ──
     if ($action === 'thanks-save') {
         $t = trim(str_replace("\r\n", "\n", (string) ($_POST['thanks'] ?? '')));
-        if (mb_strlen($t) > 500) { set_flash('error', 'লেখাটা ৫০০ অক্ষরের মধ্যে রাখুন।'); redirect(mk_back('report')); }
+        if (mb_strlen($t) > 2000) { set_flash('error', 'লেখাটা ২০০০ অক্ষরের মধ্যে রাখুন।'); redirect(mk_back('rules') . '#mk-thanks'); }
         update_setting('meta_thanks_text', $t);
-        set_flash('success', $t === '' ? '↩ তৈরি লেখাটাই ব্যবহার হবে।' : '✅ প্রশংসার জবাব সংরক্ষণ হলো।');
-        redirect(mk_back('report') . '#mk-thanks');
+        set_flash('success', $t === '' ? '↩ তৈরি লেখাটাই ব্যবহার হবে।' : '✅ প্রশংসার জবাব সংরক্ষণ হলো (' . count(mai_thanks_lines()) . 'টা লেখা)।');
+        redirect(mk_back('rules') . '#mk-thanks');
     }
 
     if ($action === 'qa-save') {
@@ -475,6 +490,29 @@ require __DIR__ . '/includes/layout-top.php';
         </div>
     </div>
 
+    <?php $spamOn = mai_spam_hide_on(); $thxOn = mai_auto_thanks_on(); ?>
+    <form method="post" action="<?= e(mk_back('rules', ['action' => 'c-auto'])) ?>" class="mk-card mk-f" id="mk-cauto">
+        <?= csrf_field() ?>
+        <p class="font-bold text-gray-800">🗨️ কমেন্টে নিজে থেকে যা হবে</p>
+        <p class="mk-hint">এগুলো AI নয় (খরচ ০), ওপরের অটো-উত্তরের সুইচ থেকে আলাদা। কমেন্টে সব অটো কাজ মিলিয়ে ঘণ্টায় সর্বোচ্চ <?= MKB_MAX_COMMENT_AUTO_PER_HOUR ?>টা। অভিযোগের কমেন্টে কখনো কিছু নিজে থেকে যায় না।</p>
+        <?php if (!meta_hide_ready($db)): ?><p class="text-xs text-amber-700 mt-2">⚠️ লুকানো কমেন্ট মনে রাখতে database/migrate-meta-comment-auto.sql চালান (না চালালেও লুকানো কাজ করবে, শুধু ইনবক্সে "লুকানো" চিহ্ন আসবে না)।</p><?php endif; ?>
+        <label style="font-weight:600;display:flex;gap:.5rem;align-items:flex-start;margin-top:.75rem"><input type="checkbox" name="spam_hide" value="1" <?= $spamOn ? 'checked' : '' ?> <?= $isSuper ? '' : 'disabled' ?> style="margin-top:.3rem"> <span>🙈 স্প্যাম কমেন্ট নিজে থেকে লুকিয়ে দিন <span class="block text-xs font-normal text-gray-500">বাইরের লিংক, "ঘরে বসে আয়", লোন, বেটিং জাতীয় কমেন্ট। মোছা হয় না — লুকানো থাকে, ইনবক্স থেকে "↩ আবার দেখান" চাপলে ফেরে।</span></span></label>
+        <label style="font-weight:600;display:flex;gap:.5rem;align-items:flex-start;margin-top:.5rem"><input type="checkbox" name="auto_thanks" value="1" <?= $thxOn ? 'checked' : '' ?> <?= $isSuper ? '' : 'disabled' ?> style="margin-top:.3rem"> <span>❤️ প্রশংসার কমেন্টে নিজে থেকে ধন্যবাদ দিন <span class="block text-xs font-normal text-gray-500">প্রতিটা প্রশংসার কমেন্টে নিচের তালিকা থেকে একটা লেখা। পেইজের নিজের উত্তরের নিচে "ধন্যবাদ" লিখলে আবার ধন্যবাদ যায় না।</span></span></label>
+        <label class="mt-3">📩 ইনবক্সে পাঠানোর পর কমেন্টে যে ছোট লেখা যাবে</label>
+        <input type="text" name="inbox_public" maxlength="200" value="<?= e((string) get_setting('meta_inbox_public_text')) ?>" placeholder="ইনবক্স চেক করবেন প্লিজ" <?= $isSuper ? '' : 'disabled' ?>>
+        <p class="mk-hint">যেসব নিয়মে "ইনবক্সে কী পাঠাবেন" লেখা আছে, সেগুলোতে শব্দ মিললে বিস্তারিত ইনবক্সে যায় আর কমেন্টে শুধু এই লেখা (দাম কমেন্টে যায় না)। খালি রাখলে: "ইনবক্স চেক করবেন প্লিজ"</p>
+        <?php if ($isSuper): ?><div class="mk-row mt-3"><button type="submit" class="mk-btn bg-indigo-600 text-white">💾 সংরক্ষণ করুন</button></div>
+        <?php else: ?><p class="text-xs text-gray-500 mt-2">বদলানো শুধু মূল অ্যাডমিন পারেন।</p><?php endif; ?>
+    </form>
+
+    <form method="post" action="<?= e(mk_back('rules', ['action' => 'thanks-save'])) ?>" class="mk-card mk-f" id="mk-thanks">
+        <?= csrf_field() ?>
+        <p class="font-bold text-gray-800">❤️ প্রশংসার জবাবের লেখা <span class="text-xs font-normal text-gray-500">(<?= count(mai_thanks_lines()) ?>টা)</span></p>
+        <p class="mk-hint"><b>প্রতি লাইনে একটা লেখা</b> — যেমন "ধন্যবাদ ❤️", "জাযাকাল্লাহু খাইরান", "পাশে থাকার জন্য কৃতজ্ঞতা 🌸"। প্রতিবার এলোমেলোভাবে একটা যায় (সবাইকে হুবহু একই লেখা গেলে বট-বট লাগে)। ইনবক্সের "❤️ ধন্যবাদ জানান" বোতামেও এখান থেকেই বসে। খালি রাখলে: "আপনার সুন্দর মন্তব্যের জন্য অনেক ধন্যবাদ ❤️ পাশে থাকবেন।"</p>
+        <textarea name="thanks" rows="4" maxlength="2000" placeholder="ধন্যবাদ ❤️&#10;জাযাকাল্লাহু খাইরান&#10;পাশে থাকার জন্য কৃতজ্ঞতা 🌸"><?= e((string) get_setting('meta_thanks_text')) ?></textarea>
+        <div class="mk-row mt-3"><button type="submit" class="mk-btn bg-indigo-600 text-white">💾 সংরক্ষণ করুন</button></div>
+    </form>
+
     <form method="get" class="mk-card mk-f" id="mkTestForm">
         <input type="hidden" name="tab" value="rules">
         <p class="font-bold text-gray-800">🧪 পরীক্ষা করে দেখুন <span class="text-xs font-normal text-gray-500">(কিছুই পাঠানো হয় না)</span></p>
@@ -509,7 +547,12 @@ require __DIR__ . '/includes/layout-top.php';
         <p class="mk-hint">যেকোনো একটা শব্দ মিললেই নিয়মটা খাটে। বাংলা শব্দ অংশ হিসেবেও মেলে ("দাম" → "দামটা কত")।</p>
         <label>উত্তর</label>
         <textarea name="reply" rows="5" required maxlength="2000"><?= e((string) $fr['reply']) ?></textarea>
-        <p class="mk-hint">লেখায় বসাতে পারেন: <span class="mk-var">{name}</span> নাম · <span class="mk-var">{courses}</span> এখন ভর্তি চলা কোর্সের তালিকা ও দাম (প্রতিবার টাটকা) · <span class="mk-var">{site}</span> ওয়েবসাইট · <span class="mk-var">{whatsapp}</span> WhatsApp লিংক</p>
+        <p class="mk-hint">লেখায় বসাতে পারেন: <span class="mk-var">{name}</span> নাম · <span class="mk-var">{courses}</span> এখন ভর্তি চলা কোর্সের তালিকা ও দাম (প্রতিবার টাটকা) · <span class="mk-var">{site}</span> ওয়েবসাইট · <span class="mk-var">{whatsapp}</span> WhatsApp লিংক<?php if (meta_post_course_ready($db)): ?> · কমেন্টে, পোস্টের সাথে কোর্স জোড়া থাকলে: <span class="mk-var">{কোর্স}</span> নাম · <span class="mk-var">{কোর্সের লিংক}</span> (ভর্তি বন্ধ হলে আগ্রহ-ফর্মের লিংক) · <span class="mk-var">{দাম}</span><?php endif; ?></p>
+        <?php if (db_has_column($db, 'meta_rules', 'private_reply')): ?>
+        <label>📩 কমেন্টকারীর ইনবক্সে কী পাঠাবেন? (ঐচ্ছিক — শুধু কমেন্টে খাটে)</label>
+        <textarea name="private_reply" rows="5" maxlength="2000" placeholder="যেমন: আসসালামু আলাইকুম {name}, {কোর্স}-এর ফি {দাম}। ভর্তি: {কোর্সের লিংক}"><?= e((string) ($fr['private_reply'] ?? '')) ?></textarea>
+        <p class="mk-hint">লিখলে শব্দ মিললে এই লেখা কমেন্টকারীর মেসেঞ্জারে যায় আর কমেন্টে শুধু ছোট লেখা "<?= e(mkb_inbox_public_text()) ?>" (দাম কমেন্টে যায় না)। একই মানুষ একই পোস্টে আবার কমেন্ট করলে ইনবক্সে আর যায় না। 🔴 ইনবক্সে পাঠানো না গেলে (ফেসবুক না দিলে) কমেন্টে ওপরের "উত্তর"-টাই যায় — তাই ওখানে ছোট তথ্য + লিংক লিখুন।</p>
+        <?php endif; ?>
         <div class="grid sm:grid-cols-2" style="column-gap:1rem">
             <div><label>কোথায়?</label><select name="channel"><?php foreach (mk_channels() as $k => $lb): ?><option value="<?= $k ?>" <?= ($fr['channel'] ?? '') === $k ? 'selected' : '' ?>><?= e($lb) ?></option><?php endforeach; ?></select></div>
             <div><label>কীভাবে?</label><select name="mode"><?php foreach (mk_modes() as $k => $lb): ?><option value="<?= $k ?>" <?= ($fr['mode'] ?? '') === $k ? 'selected' : '' ?>><?= e($lb) ?></option><?php endforeach; ?></select></div>
@@ -545,6 +588,7 @@ require __DIR__ . '/includes/layout-top.php';
                 <span class="text-xs font-semibold px-2 py-1 rounded <?= $r['mode'] === 'auto' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800' ?>"><?= $r['mode'] === 'auto' ? '🤖 অটো' : '💡 প্রস্তাব' ?></span>
             </div>
             <?php mk_preview((string) $r['reply'], 'mt-2'); ?>
+            <?php if (trim((string) ($r['private_reply'] ?? '')) !== ''): ?><p class="text-xs font-semibold mt-2" style="color:#1D4ED8">📩 ইনবক্সে যাবে:</p><?php mk_preview((string) $r['private_reply'], 'mt-1'); ?><?php endif; ?>
             <?php $rim = mkb_rule_image($db, $r); if ($rim): ?><p class="text-xs font-semibold mt-1" style="color:#047857">🖼️ সাথে ছবি: <?= e((string) $rim['title']) ?></p><?php endif; ?>
             <p class="text-xs text-gray-500 mt-2"><?= e(mk_channels()[$r['channel']] ?? '') ?> · ক্রম <?= (int) $r['sort_order'] ?> · অটো-উত্তর গেছে <?= (int) $r['hits'] ?> বার<?= !$r['is_active'] ? ' · ⏸️ বন্ধ' : '' ?></p>
             <div class="mk-row mt-2">
@@ -970,13 +1014,7 @@ require __DIR__ . '/includes/layout-top.php';
     <div class="mk-card"><p class="text-sm text-gray-600">🤖 AI-র অংশ দেখাতে database/migrate-meta-ai.sql চালাতে হবে।</p></div>
     <?php endif; ?>
 
-    <form method="post" action="<?= e(mk_back('report', ['action' => 'thanks-save'])) ?>" class="mk-card mk-f" id="mk-thanks">
-        <?= csrf_field() ?>
-        <p class="font-bold text-gray-800">❤️ প্রশংসার জবাব</p>
-        <p class="mk-hint">ইনবক্সে প্রশংসার কমেন্টের পাশে "❤️ ধন্যবাদ জানান" চাপলে এই লেখাটা উত্তরের ঘরে বসে (নিজে পাঠায় না — আপনি দেখে পাঠান)। খালি রাখলে তৈরি লেখাটা ব্যবহার হবে।</p>
-        <textarea name="thanks" rows="2" maxlength="500" placeholder="<?= e(mai_thanks_text()) ?>"><?= e((string) get_setting('meta_thanks_text')) ?></textarea>
-        <div class="mk-row mt-3"><button type="submit" class="mk-btn bg-indigo-600 text-white">💾 সংরক্ষণ করুন</button></div>
-    </form>
+    <div class="mk-card"><p class="text-sm text-gray-700">❤️ প্রশংসার জবাবের লেখা ও নিজে থেকে ধন্যবাদ দেওয়ার সুইচ এখন <a href="<?= e(mk_back('rules') . '#mk-thanks') ?>" class="text-indigo-600 font-semibold">⚡ নির্দিষ্ট শব্দে উত্তর</a> ট্যাবে।</p></div>
 </div>
 
 

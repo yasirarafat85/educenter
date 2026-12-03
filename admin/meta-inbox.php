@@ -319,6 +319,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== '') {
                       : mi_back('messages', ['c' => (int) ($_POST['contact_id'] ?? 0)]) . '#mi-reply');
     }
 
+    // ── 🙈 কমেন্ট লুকানো / ↩ আবার দেখানো (ফেসবুকে, মোছা নয়) ──
+    if ($action === 'c-hide') {
+        $id = (int) ($_POST['id'] ?? 0);
+        $st = $db->prepare('SELECT * FROM meta_comments WHERE id = :id');
+        $st->execute(['id' => $id]);
+        $cm = $st->fetch();
+        if (!$cm || !meta_configured()) {
+            set_flash('error', 'কমেন্টটা পাওয়া যায়নি বা সংযোগ সেট করা নেই।');
+        } else {
+            $hide = ($_POST['hide'] ?? '') === '1';
+            $r = meta_hide_comment($db, $cm, $hide, (string) ($_SESSION['admin_username'] ?? ''));
+            set_flash($r['ok'] ? 'success' : 'error', $r['ok'] ? ($hide ? '🙈 কমেন্টটা ফেসবুকে লুকানো হলো (মোছা হয়নি)।' : '↩ কমেন্টটা আবার সবার জন্য দেখা যাচ্ছে।') : $r['error']);
+        }
+        redirect(mi_back('comments', mi_cflt($_POST)) . '#cm-' . $id);
+    }
+
+    // ── 📚 পোস্টের সাথে কোর্স জোড়া ──
+    if ($action === 'post-course') {
+        $id = (int) ($_POST['id'] ?? 0);
+        $pid = trim((string) ($_POST['post_id'] ?? ''));
+        $bid = max(0, (int) ($_POST['batch_id'] ?? 0));
+        $ok = preg_match('/^[A-Za-z0-9_.-]{1,100}$/', $pid) && meta_set_post_batch($db, $pid, $bid);
+        set_flash($ok ? 'success' : 'error', $ok
+            ? ($bid ? '📚 পোস্টের সাথে কোর্স জোড়া হলো — এই পোস্টের কমেন্টে AI ও নিয়মের উত্তর এখন এই কোর্সের কথা জানবে।' : 'পোস্ট থেকে কোর্স খুলে নেওয়া হলো।')
+            : 'কোর্স জোড়া যায়নি (মাইগ্রেশন database/migrate-meta-comment-auto.sql চালানো হয়েছে?)।');
+        redirect(mi_back('comments', mi_cflt($_POST)) . '#cm-' . $id);
+    }
+
     // ── কমেন্ট দেখা হয়েছে / আবার নতুন ──
     if ($action === 'c-status') {
         $id = (int) ($_POST['id'] ?? 0);
@@ -334,7 +362,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== '') {
 /* ─────────────────────────── দেখানোর ডেটা ─────────────────────────── */
 $cfg = meta_cfg();
 $counts = ['contacts' => 0, 'comments' => 0];
-$contacts = []; $thread = []; $openContact = null; $comments = []; $replies = []; $posts = [];
+$contacts = []; $thread = []; $openContact = null; $comments = []; $replies = []; $posts = []; $batchOpts = [];
 $cStatus = in_array($_GET['st'] ?? '', ['new', 'done', 'all'], true) ? $_GET['st'] : 'new';
 $q = trim((string) ($_GET['q'] ?? ''));
 $cType = isset(mai_comment_types()[$_GET['ct'] ?? '']) ? (string) $_GET['ct'] : '';
@@ -382,6 +410,12 @@ if ($ready) {
             }
         } elseif ($tab === 'comments') {
             meta_fill_posts($db);
+            if (meta_post_course_ready($db)) {
+                try {
+                    $batchOpts = $db->query('SELECT cb.id, cb.batch_name, cb.is_active, c.title FROM course_batches cb JOIN courses c ON c.id = cb.course_id
+                                             ORDER BY cb.is_active DESC, c.sort_order ASC, c.id ASC, cb.sort_order ASC, cb.id ASC')->fetchAll();
+                } catch (Throwable $e) { $batchOpts = []; }
+            }
             $where = ['is_page = 0'];
             $params = [];
             if ($cStatus === 'new') { $where[] = "status = 'new'"; }
@@ -536,6 +570,15 @@ require __DIR__ . '/includes/layout-top.php';
 .mi-reply textarea,.mi-cform textarea{width:100%;min-width:0;border:1px solid rgb(var(--c-border,229 231 235));border-radius:.8rem;padding:.6rem .8rem;font-size:16px;line-height:1.6;resize:vertical}
 .mi-card{background:#fff;border-radius:1rem;box-shadow:0 1px 3px rgba(0,0,0,.08);padding:1rem;min-width:0}
 .mi-post{font-size:.78rem;color:#6B7280;border-left:3px solid #CBD5E1;padding-left:.6rem;margin-bottom:.6rem}
+.mi-pc{margin:-.2rem 0 .6rem;font-size:.8rem}
+.mi-pc>summary{cursor:pointer;color:#4338CA;font-weight:600;list-style:none;overflow-wrap:anywhere}
+.mi-pc>summary::-webkit-details-marker{display:none}
+.mi-pc>summary span{font-weight:400;color:#6B7280}
+.mi-pc .mi-pc-on{background:#DCFCE7;color:#166534;font-weight:600;padding:0 .4rem;border-radius:.4rem}
+.mi-pc .mi-pc-off{background:#FEF3C7;color:#92400E;font-weight:600;padding:0 .4rem;border-radius:.4rem}
+.mi-pc-f{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem}
+.mi-pc-f select{flex:1;min-width:0;max-width:100%;padding:.5rem;border:1px solid #E5E7EB;border-radius:.75rem;font-size:16px}
+.mi-pc-h{color:#6B7280;margin-top:.35rem}
 .mi-preply{margin-top:.5rem;padding:.5rem .75rem;border-radius:.75rem;background:#EFF6FF;font-size:.88rem;overflow-wrap:anywhere}
 .mi-code{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
 .mi-code code{background:#F3F4F6;padding:.35rem .6rem;border-radius:.5rem;font-size:.82rem;word-break:break-all;min-width:0}
@@ -742,8 +785,24 @@ require __DIR__ . '/includes/layout-top.php';
         $fbLink = $post && $post['permalink'] ? $post['permalink'] : '';
     ?>
         <div class="mi-card" id="cm-<?= (int) $cm['id'] ?>">
+            <?php $pBatch = meta_post_batch($db, (string) ($cm['post_id'] ?? '')); ?>
             <?php if ($post && trim((string) $post['message']) !== ''): ?>
                 <div class="mi-post">📄 পোস্ট: <?= e(meta_snippet($post['message'], 110)) ?></div>
+            <?php endif; ?>
+            <?php if (!empty($cm['post_id']) && $batchOpts): ?>
+                <details class="mi-pc">
+                    <summary><?= $pBatch ? '📚 এই পোস্টের কোর্স: <b>' . e((string) $pBatch['title']) . '</b>' . (course_reg_open($pBatch) ? ' <span class="mi-pc-on">ভর্তি চলছে</span>' : ' <span class="mi-pc-off">ভর্তি বন্ধ</span>') : '📚 এই পোস্ট কোন কোর্সের? <span>(জুড়ে দিলে AI ও নিয়মের উত্তর সেই কোর্সের কথা বলবে)</span>' ?></summary>
+                    <form method="post" action="<?= e(mi_back('comments', ['action' => 'post-course'])) ?>" class="mi-pc-f">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="id" value="<?= (int) $cm['id'] ?>"><input type="hidden" name="post_id" value="<?= e((string) $cm['post_id']) ?>">
+                        <input type="hidden" name="st" value="<?= e($cStatus) ?>"><input type="hidden" name="ct" value="<?= e($cType) ?>">
+                        <select name="batch_id" aria-label="কোর্স বাছুন"><option value="0">— কোনো কোর্স নয় —</option>
+                        <?php foreach ($batchOpts as $bo): ?><option value="<?= (int) $bo['id'] ?>" <?= $pBatch && (int) $pBatch['id'] === (int) $bo['id'] ? 'selected' : '' ?>><?= e(trim((string) $bo['title']) . (trim((string) $bo['batch_name']) !== '' ? ' — ' . trim((string) $bo['batch_name']) : '') . ($bo['is_active'] ? '' : ' (বন্ধ)')) ?></option><?php endforeach; ?>
+                        </select>
+                        <button type="submit" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold">💾 রাখুন</button>
+                    </form>
+                    <p class="mi-pc-h">একই পোস্টের সব কমেন্টে খাটে। নিয়মের উত্তরে {কোর্স} · {কোর্সের লিংক} · {দাম} লিখলে এখান থেকে বসে।</p>
+                </details>
             <?php endif; ?>
             <div class="flex items-start gap-3">
                 <span class="mi-av"><?= e(mi_initial($cm['from_name'])) ?></span>
@@ -752,6 +811,7 @@ require __DIR__ . '/includes/layout-top.php';
                         <b class="text-gray-800"><?= e($cm['from_name'] ?: 'ফেসবুক ব্যবহারকারী') ?></b>
                         <span class="text-xs text-gray-400"><?= e(mi_time($cm['commented_at'])) ?></span>
                         <?= mai_type_chip((string) $cm['_type']) ?>
+                        <?php if (!empty($cm['hidden_at'])): ?><span class="text-xs font-semibold px-2 py-0.5 rounded bg-gray-200 text-gray-700" title="<?= e(trim(($cm['hidden_by'] ?? '') . ' · ' . mi_time($cm['hidden_at']), ' ·')) ?>">🙈 ফেসবুকে লুকানো</span><?php endif; ?>
                         <?php if ($cm['status'] === 'removed'): ?><span class="text-xs font-semibold px-2 py-0.5 rounded bg-red-100 text-red-700">মুছে ফেলা হয়েছে</span>
                         <?php elseif ($cm['status'] === 'new'): ?><span class="text-xs font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800">নতুন</span><?php endif; ?>
                     </div>
@@ -765,10 +825,10 @@ require __DIR__ . '/includes/layout-top.php';
                         <div class="mi-ai"><p class="mi-ai-h">❤️ প্রশংসা <span>— AI ডাকা হয়নি (খরচ বাঁচাতে)। চাপলে নিচের ঘরে ধন্যবাদ বসবে, দেখে নিয়ে পাঠান।</span></p>
                         <button type="button" class="mi-sug-b" data-mi-fill="cmf-<?= (int) $cm['id'] ?>" data-text="<?= e(mai_thanks_text()) ?>">❤️ ধন্যবাদ জানান</button></div>
                     <?php elseif ($cm['status'] === 'new' && $cm['_type'] === 'spam'): ?>
-                        <p class="mi-ai-n mt-2">🚫 স্প্যাম মনে হচ্ছে — উত্তর না দিয়ে "দেখা হয়েছে" চাপুন, দরকার হলে ফেসবুকে লুকিয়ে দিন।</p>
+                        <p class="mi-ai-n mt-2">🚫 স্প্যাম মনে হচ্ছে — উত্তর দেবেন না; নিচের "🙈 ফেসবুকে লুকান" চাপুন (মোছা হয় না, পরে ফেরানো যায়)।</p>
                     <?php endif; ?>
                     <?php if ($cm['status'] === 'new' && $cm['_type'] !== 'spam') {
-                        mi_suggest_box(mkb_suggest($db, (string) $cm['message'], 'comment', $cm['from_name'] ?? null), 'cmf-' . (int) $cm['id']);
+                        mi_suggest_box(mkb_suggest($db, (string) $cm['message'], 'comment', $cm['from_name'] ?? null, $pBatch), 'cmf-' . (int) $cm['id']);
                         mi_ai_box(mai_latest_draft($db, 'comment', (string) $cm['comment_id']), 'cmf-' . (int) $cm['id'], 'comment', (string) $cm['comment_id'],
                                   ['id' => (int) $cm['id'], 'st' => $cStatus, 'ct' => $cType], $aiOn && trim((string) $cm['message']) !== '');
                     } ?>
@@ -800,6 +860,15 @@ require __DIR__ . '/includes/layout-top.php';
                             <input type="hidden" name="st" value="<?= e($cStatus) ?>"><input type="hidden" name="ct" value="<?= e($cType) ?>">
                             <input type="hidden" name="status" value="<?= $cm['status'] === 'new' ? 'done' : 'new' ?>">
                             <button type="submit" class="px-3 py-2 rounded-xl bg-gray-100 text-gray-700 text-sm font-semibold"><?= $cm['status'] === 'new' ? '✓ দেখা হয়েছে (উত্তর লাগবে না)' : '↩ আবার নতুন' ?></button>
+                        </form>
+                        <?php endif; ?>
+                        <?php if ($cm['status'] !== 'removed' && meta_configured()): $isHid = !empty($cm['hidden_at']); ?>
+                        <form method="post" action="<?= e(mi_back('comments', ['action' => 'c-hide'])) ?>"<?= $isHid ? '' : ' onsubmit="return confirmSubmit(this, \'কমেন্টটা ফেসবুকে লুকানো হবে — লেখক ও তাঁর বন্ধুরা ছাড়া কেউ দেখবে না। মোছা হবে না, পরে ফেরানো যায়।\', \'লুকিয়ে দিন\');"' ?>>
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="id" value="<?= (int) $cm['id'] ?>">
+                            <input type="hidden" name="st" value="<?= e($cStatus) ?>"><input type="hidden" name="ct" value="<?= e($cType) ?>">
+                            <input type="hidden" name="hide" value="<?= $isHid ? '0' : '1' ?>">
+                            <button type="submit" class="px-3 py-2 rounded-xl <?= $isHid ? 'bg-indigo-50 text-indigo-700' : 'bg-gray-100 text-gray-700' ?> text-sm font-semibold"><?= $isHid ? '↩ আবার দেখান' : '🙈 ফেসবুকে লুকান' ?></button>
                         </form>
                         <?php endif; ?>
                         <?php if ($fbLink): ?><a href="<?= e($fbLink) ?>" target="_blank" rel="noopener noreferrer" class="text-sm font-semibold text-indigo-600">ফেসবুকে দেখুন ↗</a><?php endif; ?>

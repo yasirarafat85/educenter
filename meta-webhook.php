@@ -99,10 +99,21 @@ try {
     meta_wh_out(500, 'error');
 }
 // অটো-উত্তর — 🔴 আলাদা try-তে, যাতে ব্যর্থ হলেও মেটা "জমা হয়নি" ভেবে আবার না পাঠায়
+// ক্রম: 🙈 স্প্যাম লুকানো → ⚡ নিয়ম → ❤️ প্রশংসায় ধন্যবাদ → 🤖 AI (প্রতিটা আগেরটার কাজ দেখে নেয়)
+try {
+    mai_comment_auto($db, $got['fresh'] ?? [], 'spam');
+} catch (Throwable $e) {
+    error_log('meta-webhook spam: ' . $e->getMessage());
+}
 try {
     mkb_auto_respond($db, $got['fresh'] ?? []);
 } catch (Throwable $e) {
     error_log('meta-webhook auto: ' . $e->getMessage());
+}
+try {
+    mai_comment_auto($db, $got['fresh'] ?? [], 'thanks');
+} catch (Throwable $e) {
+    error_log('meta-webhook thanks: ' . $e->getMessage());
 }
 // 🤖 AI — কাজ থাকলে আগে মেটাকে উত্তর দিয়ে দেওয়া (মেটা দ্রুত উত্তর চায়, AI-র কয়েক সেকেন্ড লাগে)
 $fresh = $got['fresh'] ?? [];
