@@ -22,9 +22,16 @@ if (!agent_ready($db)) {
     fwrite(STDERR, "[$stamp] ❌ agent_runs টেবিল নেই — database/migrate-agent.sql চালান।\n");
     exit(1);
 }
+$prevRun = agent_recent_runs($db, 1)[0]['counts'] ?? null;   // সেভের আগে — "গতবার"
 $results = agent_run($db, true);
 $counts  = agent_counts($results);
 $id      = agent_save_run($db, $counts, 'cron');
 $t       = agent_level_totals($counts, agent_defs_by_key());
 fwrite(STDOUT, "[$stamp] ✅ এজেন্ট চেক #$id — জরুরি {$t['high']} · কাজ বাকি {$t['mid']} · মনে রাখার মতো {$t['low']}\n");
+
+// 🤖 ধাপ ৩: AI সারসংক্ষেপ — শুধু সুইচ চালু থাকলে (ডিফল্ট বন্ধ); ব্যর্থ হলেও চেক সফল
+if ($id > 0 && agent_ai_on()) {
+    $ai = agent_ai_write($db, $id, $counts, $prevRun);
+    fwrite(STDOUT, $ai['ok'] ? "  🤖 AI সারসংক্ষেপ লেখা হয়েছে (খরচ \${$ai['cost']})\n" : "  ⚠️ AI লেখা হয়নি: {$ai['error']}\n");
+}
 exit(0);

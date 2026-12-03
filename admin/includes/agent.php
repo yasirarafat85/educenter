@@ -713,3 +713,155 @@ function agent_recent_runs(PDO $db, int $n = 10): array
     unset($r);
     return $rows;
 }
+
+/* ═══════════════════════ ধাপ ৩: AI সারসংক্ষেপ (ঐচ্ছিক) ═══════════════════════
+ * 🔴 মডেল সবসময় Haiku (সবচেয়ে সস্তা) — ফেসবুক ইনবক্সের মডেল-সেটিং যা-ই হোক।
+ * 🔴🔴 AI-কে যায় শুধু চেকের নাম + সংখ্যা + গতবারের সংখ্যা — কোনো নাম/ফোন/টাকার অঙ্ক
+ *      কখনো নয় (agent_ai_input() একমাত্র উৎস; নতুন কিছু যোগ করলে privacy.php দেখুন)।
+ * 🔴 খরচ ফেসবুক AI-এর মাসিক সীমার ভেতরেই গোনা হয় (meta_ai_log, channel/kind = 'agent');
+ *      সীমা পেরোলে AI বন্ধ, চেকার চলে। চাবিও একই (meta_ai_key)।
+ * 🔴 সুইচ `agent_ai_on` — শুধু '1' = চালু (ডিফল্ট বন্ধ), বদলানো শুধু মূল অ্যাডমিন। */
+
+const AGENT_AI_MODEL      = 'claude-haiku-5-5';
+const AGENT_AI_MAX_TOKENS = 1200;
+
+function agent_ai_on(): bool
+{
+    return get_setting('agent_ai_on') === '1';
+}
+
+/** AI চালানো সম্ভব কিনা: [bool, কারণ] — চাবি, লগ-টেবিল, মাসিক সীমা */
+function agent_ai_possible(PDO $db): array
+{
+    if (!agent_ready($db)) {
+        return [false, 'ইতিহাসের টেবিল নেই — database/migrate-agent.sql চালান।'];
+    }
+    if (!db_has_table($db, 'meta_ai_log')) {
+        return [false, 'AI-র খরচের হিসাব রাখার টেবিল নেই — database/migrate-meta-ai.sql চালান।'];
+    }
+    require_once dirname(__DIR__, 2) . '/includes/meta-ai.php';
+    if (!mai_has_key()) {
+        return [false, 'AI-র চাবি (API key) বসানো হয়নি — ফেসবুক জ্ঞানভান্ডারের "AI" ট্যাবে যেটা বসানো হয়, এখানেও সেটাই লাগে।'];
+    }
+    if (!function_exists('curl_init')) {
+        return [false, 'সার্ভারে curl নেই।'];
+    }
+    if (mai_cap_reached($db)) {
+        return [false, 'এই মাসের AI খরচের সীমা শেষ — পরের মাসে আবার চলবে (চেকগুলো তবু চলছে)।'];
+    }
+    return [true, ''];
+}
+
+/**
+ * AI-কে যা পাঠানো হবে — **শুধু সংখ্যা** (বিশুদ্ধ ফাংশন, টেস্টযোগ্য)।
+ * @param array $counts key => সংখ্যা (-1 = দেখা যায়নি)
+ * @param array|null $prev গতবারের key => সংখ্যা
+ */
+function agent_ai_input(array $counts, ?array $prev, array $defsByKey): string
+{
+    $levels = agent_levels();
+    $groups = agent_groups();
+    $lines = [];
+    foreach ($defsByKey as $k => $d) {
+        $n = (int) ($counts[$k] ?? 0);
+        $p = $prev !== null && isset($prev[$k]) ? (int) $prev[$k] : null;
+        if ($n === 0 && ($p === null || $p <= 0)) {
+            continue;   // শূন্য ও অপরিবর্তিত — বাদ (টোকেন বাঁচাতে)
+        }
+        $lines[] = '- [' . $levels[$d['level']][0] . '] ' . ($groups[$d['group']] ?? '') . ' › ' . $d['label']
+            . ': এখন ' . ($n < 0 ? 'দেখা যায়নি' : $n)
+            . ($p === null ? '' : ' (গতবার ' . ($p < 0 ? 'দেখা যায়নি' : $p) . ')');
+    }
+    return $lines ? implode("\n", $lines) : '(সব চেক শূন্য — কোনো কাজ বাকি নেই)';
+}
+
+function agent_ai_system(): string
+{
+    return "তুমি একটা বাংলা শিক্ষা প্রতিষ্ঠানের ওয়েবসাইটের অ্যাডমিন প্যানেলের সহকারী। "
+        . "নিচে প্যানেলের স্বয়ংক্রিয় চেকের ফল দেওয়া হবে (শুধু কোন চেকে কতটা)। এটা দেখে মালিকের জন্য আজকের ছোট রিপোর্ট লেখো।\n"
+        . "নিয়ম:\n"
+        . "1. সহজ বাংলায়, সর্বোচ্চ ১২০ শব্দ। সংখ্যা English অঙ্কে (1, 2, 3)।\n"
+        . "2. শুরুতে এক লাইনে সার্বিক অবস্থা, তারপর \"আজ আগে এই ৩টা\" — সবচেয়ে জরুরি তিনটা কাজ, ক্রমিক নম্বরসহ, প্রতিটা এক লাইনে।\n"
+        . "3. 🔴 জরুরি/ভুল আগে, তারপর 🟠 কাজ বাকি; বেড়ে যাওয়া সংখ্যা থাকলে উল্লেখ করো, কমে গেলে এক লাইনে প্রশংসা।\n"
+        . "4. শুধু দেওয়া সংখ্যা ব্যবহার করো — কোনো সংখ্যা, নাম, টাকার অঙ্ক বা কারণ বানিয়ে লিখবে না।\n"
+        . "5. মার্কডাউন শিরোনাম (#) বা টেবিল নয় — সাধারণ লেখা, প্রয়োজনে ইমোজি।";
+}
+
+/**
+ * একটা রানের জন্য AI-লেখা বানিয়ে agent_runs-এ বসানো।
+ * ফেরত: ['ok' => bool, 'text' => string, 'error' => string, 'cost' => float]
+ */
+function agent_ai_write(PDO $db, int $runId, array $counts, ?array $prev): array
+{
+    $fail = fn(string $e) => ['ok' => false, 'text' => '', 'error' => $e, 'cost' => 0.0];
+    [$can, $why] = agent_ai_possible($db);
+    if (!$can) {
+        return $fail($why);
+    }
+    $cfg = mai_cfg();
+    $body = [
+        'model'         => AGENT_AI_MODEL,
+        'max_tokens'    => AGENT_AI_MAX_TOKENS,
+        'system'        => agent_ai_system(),
+        'messages'      => [['role' => 'user', 'content' => "আজকের চেকের ফল (" . date('d M Y') . "):\n"
+                                . agent_ai_input($counts, $prev, agent_defs_by_key())]],
+        'output_config' => ['effort' => 'low'],
+    ];
+    $ch = curl_init(mai_api_base() . '/v1/messages');
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => json_encode($body, JSON_UNESCAPED_UNICODE),
+        CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'x-api-key: ' . $cfg['key'], 'anthropic-version: ' . MAI_API_VERSION],
+        CURLOPT_TIMEOUT        => 60,
+        CURLOPT_CONNECTTIMEOUT => 10,
+    ]);
+    $resp = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $cerr = curl_error($ch);
+    curl_close($ch);
+
+    $r = ['usage' => [], 'model' => AGENT_AI_MODEL, 'error' => ''];
+    $data = is_string($resp) ? json_decode($resp, true) : null;
+    $text = '';
+    if ($resp === false) {
+        $r['error'] = 'AI-র সার্ভারে সংযোগ হয়নি (' . $cerr . ')';
+    } elseif ($status < 200 || $status >= 300 || !is_array($data) || ($data['type'] ?? '') === 'error') {
+        $msg = is_array($data) && isset($data['error']['message']) ? (string) $data['error']['message'] : ('HTTP ' . $status);
+        if ($status === 401) { $msg = 'চাবিটা (API key) সঠিক নয় বা বাতিল হয়েছে। ' . $msg; }
+        $r['error'] = meta_snippet(str_replace($cfg['key'], '***', $msg), 250);   // 🔴 চাবি কখনো এররে নয়
+    } else {
+        $r['usage'] = (array) ($data['usage'] ?? []);
+        foreach ((array) ($data['content'] ?? []) as $b) {
+            if (($b['type'] ?? '') === 'text') { $text .= (string) ($b['text'] ?? ''); }
+        }
+        $text = trim($text);
+        if (($data['stop_reason'] ?? '') === 'refusal' || $text === '') {
+            $r['error'] = 'AI কিছু লেখেনি।';
+        }
+    }
+    $ok = $r['error'] === '';
+    mai_log($db, 'agent', 'agent', 'run:' . $runId, 'agent', $r, $ok ? 'ok' : 'error');
+    $cost = round(mai_cost(AGENT_AI_MODEL, $r['usage']), 6);
+    if (!$ok) {
+        return $fail($r['error']);
+    }
+    $text = mb_substr($text, 0, 3000);
+    $db->prepare('UPDATE agent_runs SET ai_text = :t, ai_cost = :c WHERE id = :id')
+       ->execute(['t' => $text, 'c' => $cost, 'id' => $runId]);
+    return ['ok' => true, 'text' => $text, 'error' => '', 'cost' => $cost];
+}
+
+/** সর্বশেষ AI-লেখা রান */
+function agent_latest_ai(PDO $db): ?array
+{
+    if (!agent_ready($db)) {
+        return null;
+    }
+    try {
+        $r = $db->query("SELECT id, ai_text, ai_cost, created_at FROM agent_runs WHERE ai_text IS NOT NULL AND ai_text <> '' ORDER BY id DESC LIMIT 1")->fetch();
+        return $r ?: null;
+    } catch (Throwable $e) {
+        return null;
+    }
+}

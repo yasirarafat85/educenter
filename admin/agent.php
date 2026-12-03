@@ -35,6 +35,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         set_flash('success', '📌 এখনকার অবস্থা ইতিহাসে রাখা হলো।');
         redirect('agent.php');
     }
+    /* 🤖 ধাপ ৩ — AI সারসংক্ষেপ। 🔴 দুটোই শুধু মূল অ্যাডমিন (হ্যান্ডলারেই গার্ড, শুধু UI-তে নয়):
+     *    খরচ জড়িত, আর চাবি/সীমা মূল অ্যাডমিনের নিয়ন্ত্রণে। */
+    if ($act === 'ai-switch' || $act === 'ai-write') {
+        if (!admin_is_super()) {
+            set_flash('error', 'AI সারসংক্ষেপ শুধু মূল অ্যাডমিন চালু/বন্ধ বা চালাতে পারেন।');
+            redirect('agent.php');
+        }
+        if ($act === 'ai-switch') {
+            update_setting('agent_ai_on', !empty($_POST['on']) ? '1' : '0');
+            set_flash('success', !empty($_POST['on'])
+                ? '🤖 রোজের অটো চেকের সাথে AI সারসংক্ষেপ চালু হলো।'
+                : 'AI সারসংক্ষেপ বন্ধ — চেকগুলো আগের মতোই চলবে।');
+            redirect('agent.php');
+        }
+        // ai-write: আগে এখনকার অবস্থা ইতিহাসে, তারপর ঐ রানের জন্য AI-লেখা
+        $prevRun = agent_recent_runs($db, 1)[0]['counts'] ?? null;
+        $counts  = agent_counts(agent_run($db, true));
+        $runId   = agent_save_run($db, $counts, 'ai');
+        $ai = $runId > 0 ? agent_ai_write($db, $runId, $counts, $prevRun) : ['ok' => false, 'error' => 'ইতিহাসের টেবিল নেই — database/migrate-agent.sql চালান।', 'cost' => 0];
+        set_flash($ai['ok'] ? 'success' : 'error', $ai['ok']
+            ? '🤖 AI সারসংক্ষেপ লেখা হয়েছে (খরচ প্রায় $' . number_format((float) $ai['cost'], 4) . ')।'
+            : '🤖 AI লেখা হয়নি: ' . $ai['error']);
+        redirect('agent.php');
+    }
     redirect('agent.php');
 }
 
@@ -173,6 +197,51 @@ require __DIR__ . '/includes/layout-top.php';
         </form>
     <?php endif; ?>
 </div>
+
+<?php
+// ---------------- 🤖 AI সারসংক্ষেপ (ধাপ ৩) ----------------
+$aiLast = agent_latest_ai($db);
+$aiOn   = agent_ai_on();
+$isSuper = admin_is_super();
+// 🔴 শুধু মূল অ্যাডমিন দেখেন — লেখাটা সব চেকের সংখ্যা থেকে বানানো (মডারেটরের অনুমতির বাইরের অংশও)
+if ($isSuper):
+    [$aiCan, $aiWhy] = agent_ai_possible($db);
+?>
+    <div class="bg-white rounded-2xl shadow p-4 mb-5" id="ag-ai">
+        <div class="flex flex-wrap gap-2 items-center justify-between mb-2">
+            <div class="font-bold text-gray-800">🤖 AI সারসংক্ষেপ</div>
+            <?php if ($aiLast): ?>
+                <div class="text-xs text-gray-500"><?= e(date('d M Y, h:i A', strtotime($aiLast['created_at']))) ?>
+                    <?php if ($aiLast['ai_cost'] !== null): ?> · খরচ প্রায় $<?= e(number_format((float) $aiLast['ai_cost'], 4)) ?><?php endif; ?></div>
+            <?php endif; ?>
+        </div>
+        <?php if ($aiLast): ?>
+            <div class="text-sm text-gray-800" style="white-space: pre-line; line-height: 1.75; overflow-wrap: anywhere;"><?= e($aiLast['ai_text']) ?></div>
+            <a href="<?= e('https://wa.me/?text=' . rawurlencode("🤖 এজেন্ট রিপোর্ট — " . date('d M Y', strtotime($aiLast['created_at'])) . "\n\n" . $aiLast['ai_text'])) ?>"
+               target="_blank" rel="noopener" class="no-print inline-block mt-3 px-3 py-1.5 rounded-lg text-sm font-semibold text-white bg-green-600">💬 WhatsApp-এ শেয়ার</a>
+            <p class="text-xs text-gray-400 mt-2">AI শুধু উপরের সংখ্যাগুলো দেখে লেখে — কোনো নাম, ফোন বা টাকার অঙ্ক তাকে দেওয়া হয় না। নিচের তালিকাটাই আসল হিসাব।</p>
+        <?php else: ?>
+            <p class="text-sm text-gray-500">এখনো কোনো AI সারসংক্ষেপ লেখা হয়নি।</p>
+        <?php endif; ?>
+            <div class="no-print border-t mt-3 pt-3 flex flex-wrap gap-3 items-center">
+                <form method="post" action="agent.php?action=ai-switch" class="flex flex-wrap gap-2 items-center"
+                      onsubmit="return confirmSubmit(this, <?= e(json_encode($aiOn ? 'রোজের AI সারসংক্ষেপ বন্ধ হবে। চেকগুলো আগের মতোই চলবে।' : 'রোজের অটো চেকের সাথে সবচেয়ে সস্তা AI (Haiku) একটা ছোট সারসংক্ষেপ লিখবে — মাসে আনুমানিক কয়েক সেন্ট, ফেসবুক AI-এর মাসিক সীমার ভেতরে। AI-কে শুধু সংখ্যা দেওয়া হয়।', JSON_UNESCAPED_UNICODE)) ?>, '🤖 AI সারসংক্ষেপ')">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="on" value="<?= $aiOn ? '' : '1' ?>">
+                    <span class="text-sm">রোজের অটো সারসংক্ষেপ: <b class="<?= $aiOn ? 'text-green-600' : 'text-gray-500' ?>"><?= $aiOn ? 'চালু' : 'বন্ধ' ?></b></span>
+                    <button type="submit" class="px-3 py-1.5 rounded-lg text-sm font-semibold border border-gray-300 bg-white text-gray-700"><?= $aiOn ? 'বন্ধ করুন' : 'চালু করুন' ?></button>
+                </form>
+                <?php if ($aiCan): ?>
+                    <form method="post" action="agent.php?action=ai-write">
+                        <?= csrf_field() ?>
+                        <button type="submit" class="px-3 py-1.5 rounded-lg text-sm font-semibold text-white bg-indigo-600">🤖 এখন লিখুন</button>
+                    </form>
+                <?php else: ?>
+                    <span class="text-xs text-amber-700">⚠️ <?= e($aiWhy) ?></span>
+                <?php endif; ?>
+            </div>
+    </div>
+<?php endif; ?>
 
 <?php if (!$problems && !$errList): ?>
     <div class="empty-state bg-white rounded-2xl shadow mb-5">
