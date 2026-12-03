@@ -1,5 +1,5 @@
 /**
- * @license lucide (subset: 151 icons — build/lucide-subset.js দিয়ে তৈরি, হাতে এডিট করবেন না) v0.469.0 - ISC
+ * @license lucide (subset: 155 icons — build/lucide-subset.js দিয়ে তৈরি, হাতে এডিট করবেন না) v0.469.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
@@ -211,6 +211,19 @@
     ]
   ];
 
+  const Bot = [
+    "svg",
+    defaultAttributes,
+    [
+      ["path", { d: "M12 8V4H8" }],
+      ["rect", { width: "16", height: "12", x: "4", y: "8", rx: "2" }],
+      ["path", { d: "M2 14h2" }],
+      ["path", { d: "M20 14h2" }],
+      ["path", { d: "M15 13v2" }],
+      ["path", { d: "M9 13v2" }]
+    ]
+  ];
+
   const Cake = [
     "svg",
     defaultAttributes,
@@ -382,16 +395,6 @@
       ["circle", { cx: "12", cy: "12", r: "10" }],
       ["circle", { cx: "12", cy: "10", r: "3" }],
       ["path", { d: "M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662" }]
-    ]
-  ];
-
-  const CircleX = [
-    "svg",
-    defaultAttributes,
-    [
-      ["circle", { cx: "12", cy: "12", r: "10" }],
-      ["path", { d: "m15 9-6 6" }],
-      ["path", { d: "m9 9 6 6" }]
     ]
   ];
 
@@ -607,6 +610,12 @@
     ]
   ];
 
+  const Filter = [
+    "svg",
+    defaultAttributes,
+    [["polygon", { points: "22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" }]]
+  ];
+
   const Fingerprint = [
     "svg",
     defaultAttributes,
@@ -809,6 +818,17 @@
       ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2" }],
       ["circle", { cx: "9", cy: "9", r: "2" }],
       ["path", { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" }]
+    ]
+  ];
+
+  const Images = [
+    "svg",
+    defaultAttributes,
+    [
+      ["path", { d: "M18 22H4a2 2 0 0 1-2-2V6" }],
+      ["path", { d: "m22 13-1.296-1.296a2.41 2.41 0 0 0-3.408 0L11 18" }],
+      ["circle", { cx: "12", cy: "8", r: "2" }],
+      ["rect", { width: "16", height: "16", x: "6", y: "2", rx: "2" }]
     ]
   ];
 
@@ -1105,6 +1125,32 @@
     ]
   ];
 
+  const PartyPopper = [
+    "svg",
+    defaultAttributes,
+    [
+      ["path", { d: "M5.8 11.3 2 22l10.7-3.79" }],
+      ["path", { d: "M4 3h.01" }],
+      ["path", { d: "M22 8h.01" }],
+      ["path", { d: "M15 2h.01" }],
+      ["path", { d: "M22 20h.01" }],
+      [
+        "path",
+        {
+          d: "m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10"
+        }
+      ],
+      ["path", { d: "m22 13-.82-.33c-.86-.34-1.82.2-1.98 1.11c-.11.7-.72 1.22-1.43 1.22H17" }],
+      ["path", { d: "m11 2 .33.82c.34.86-.2 1.82-1.11 1.98C9.52 4.9 9 5.52 9 6.23V7" }],
+      [
+        "path",
+        {
+          d: "M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z"
+        }
+      ]
+    ]
+  ];
+
   const Pencil = [
     "svg",
     defaultAttributes,
@@ -1326,6 +1372,20 @@
       ["path", { d: "M17 3h2a2 2 0 0 1 2 2v2" }],
       ["path", { d: "M21 17v2a2 2 0 0 1-2 2h-2" }],
       ["path", { d: "M7 21H5a2 2 0 0 1-2-2v-2" }]
+    ]
+  ];
+
+  const Scroll = [
+    "svg",
+    defaultAttributes,
+    [
+      ["path", { d: "M19 17V5a2 2 0 0 0-2-2H4" }],
+      [
+        "path",
+        {
+          d: "M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"
+        }
+      ]
     ]
   ];
 
@@ -1850,6 +1910,7 @@
     Bell: Bell,
     Bitcoin: Bitcoin,
     BookOpen: BookOpen,
+    Bot: Bot,
     Cake: Cake,
     Calendar: Calendar,
     CalendarCheck: CalendarCheck,
@@ -1880,6 +1941,7 @@
     File: File,
     FileText: FileText,
     Files: Files,
+    Filter: Filter,
     Fingerprint: Fingerprint,
     Flame: Flame,
     Focus: Focus,
@@ -1897,6 +1959,7 @@
     History: History,
     Home: House,
     Image: Image,
+    Images: Images,
     Import: Import,
     Inbox: Inbox,
     Info: Info,
@@ -1924,6 +1987,7 @@
     Option: Option,
     Package: Package,
     PackageCheck: PackageCheck,
+    PartyPopper: PartyPopper,
     Pencil: Pencil,
     Percent: Percent,
     Phone: Phone,
@@ -1944,6 +2008,7 @@
     Save: Save,
     Scale: Scale,
     Scan: Scan,
+    Scroll: Scroll,
     Search: Search,
     Section: Section,
     Send: Send,
@@ -1987,7 +2052,6 @@
     Watch: Watch,
     Webhook: Webhook,
     X: X,
-    XCircle: CircleX,
     Youtube: Youtube
   });
 

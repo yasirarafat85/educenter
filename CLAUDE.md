@@ -14,6 +14,7 @@
 - 🧹 কোর্স · কুরিয়ার · আয় · খাতা — কেন জটিল হলো আর ৪ ধাপে কী করা হবে (ধাপ ০·১·২ ✅ সম্পন্ন, ২০২৬-১০-১৫) → [COURSE-MONEY-CLEANUP-PLAN.md](COURSE-MONEY-CLEANUP-PLAN.md)
 - 📨 ফেসবুক ইনবক্স (মেটা অ্যাপ) — কী বানানো হলো, সেটআপের ধাপ, সমস্যা ও সমাধান, সুবিধা-অসুবিধা, App Review (২০২৬-১১-১৮) → [META-INBOX-LOG.md](META-INBOX-LOG.md)
 - 🤖 অটোমেশন — পেমেন্ট যাচাই হলেই অটো গ্রুপ লিংক + আরও ৩ ধাপ (📋 **পরিকল্পনা, কিছুই করা হয়নি**, ২০২৬-১০-২৪) → [AUTOMATION-PLAN.md](AUTOMATION-PLAN.md)
+- 🤖 অ্যাডমিন এজেন্ট — চেকার · "✅ করুন" · AI সারসংক্ষেপ, তিন ধাপ (২০২৬-১২-০৩) → [AGENT-PLAN.md](AGENT-PLAN.md)
 - 📣 ইনবক্স থেকে ভর্তি · প্রমোশন · সাপ্তাহিক সারসংক্ষেপ — আইডিয়া ৫–১৪ + ফেসবুকের নিয়মের সীমা (📋 **পরিকল্পনা, কিছুই করা হয়নি**, ২০২৬-১২-০৩) → [META-GROWTH-PLAN.md](META-GROWTH-PLAN.md)
 
 ---
@@ -1255,6 +1256,14 @@ Brute-force protection (login_attempts, ৫/১৫মিন), CSRF সব ফর
 - **🐞 পথে ধরা ২ বাগ (আসল MariaDB হারনেস, `php -l` ধরেনি — "ফাংশন আছে কিন্তু লোড হয়নি" শ্রেণি)**: (১) `nav_safe_return()` POST হ্যান্ডলারে undefined (layout-top অনেক পরে nav.php লোড করে) → পাতায় নিজে `require_once nav.php`; (২) `handle_image_upload()` undefined (`includes/upload.php` auto-load হয় না) → `require_once`। **নিয়ম: নতুন অ্যাডমিন পাতায় POST হ্যান্ডলারে `nav_safe_return()`/ছবি-আপলোড লাগলে ঐ ফাইলগুলো ফাইলের মাথায় require করুন, layout-top-এর উপর ভরসা নয়।**
 - **🔴 schema-check-এ `migrate-registration-tasks.sql` note যোগ করা** — না চালালে ফিচার চুপচাপ বাদ। **মাইগ্রেশন লাগে, Tailwind রিবিল্ড লাগে না।** যাচাই: আসল MariaDB + Playwright **১৩/১৩** (০ ওভারফ্লো 320/390/768/1280 · নেস্টেড-ফর্ম ০ · `form=` ০ · add free+reg-linked·done·delete→archive · বাংলা HEX `E0A6…` · নরম-সুইচ ও টেবিল-ড্রপ ফলব্যাক) + **৪৫ অ্যাডমিন পাতা রিগ্রেশন সুইপ ০ সমস্যা**।
 - ⏭️ **ভবিষ্যতের ধার (v1-এ ইচ্ছাকৃত বাদ)**: ধাপ ২ = বিদ্যমান অ্যাকশনে জোড়া (যেমন "টাকা পরে যাবে" → খাতার hold-parts, "ঠিকানা বদল" → course-parcel ঠিকানা) — কিন্তু অটো কিছু বদলাবে না, শুধু লিংক। লাইভ রেজিস্ট্রেশন-সার্চ পিকার (এখন কোর্স-ব্যাচ পিকার + reg-লিংক প্রি-ফিল)।
+
+## 🤖 অ্যাডমিন এজেন্ট (`admin/agent.php` + `admin/includes/agent.php`, ২০২৬-১২-০৩, AGENT-PLAN.md)
+
+"কী বাকি · কী ভুল" — পুরো প্যানেল খুঁজে এক পাতায়। সাইডবার → 🏠 ড্যাশবোর্ড মেনুর দ্বিতীয় ট্যাব।
+- **ধাপ ১ চেকার**: `agent_checks()` — প্রতিটা চেক key/group/level(high|mid|low)/sec(যেকোনো একটা সেকশন)/super/label/hint/url + `run` ক্লোজার → `['count','items'=>[['title','sub','url','act'?]]]`। গণনা+নমুনা `agent_sql()` (`SELECT COUNT(*) FROM (…)` + `LIMIT AGENT_SAMPLE`)। `agent_run($db, $all)` প্রতিটা চেক **নিজের try/catch-এ** (ব্যর্থ = `error`, পাতা ভাঙে না); `$all=false` হলে `agent_can()` (cron-এ `admin_can` নেই → সব)। 🔴 **শর্তগুলো বিদ্যমান শর্তের প্রতিধ্বনি** — ড্যাশবোর্ডের `$taskDefs`, income-fix-এর `ensure-ledger`, `REG_DUE_WHERE`, `pclaim_auto_sweep()`; ওগুলোর কোনোটা বদলালে এখানেও বদলান। 🔴 নতুন চেক = `agent_checks()`-এ একটা এন্ট্রি (মার্কআপ ছুঁতে হয় না); নতুন টেবিল পড়লে টেবিল-গার্ড দিন।
+- পাতা `admin_always_allowed_pages()`-এ, কিন্তু প্রতিটা চেক `agent_can()`-এ ছাঁকা (ব্যাকআপ-চেক শুধু super)। পাতার নিজের POST: `snapshot` (সংখ্যা ইতিহাসে)।
+- **ইতিহাস** `agent_runs` (`migrate-agent.sql`): শুধু `counts_json` (key→সংখ্যা, -1 = দেখা যায়নি) + মাত্রা-গণনা, 🔴 **কখনো নাম/ফোন নয়**; ছাঁটাই `AGENT_KEEP_RUNS` (১২০)। cron `cron/agent-check.php` (শুধু CLI)। `agent_ready()` false হলে ইতিহাস চুপচাপ বাদ — **এই ফলব্যাক সরাবেন না**।
+- স্টাইল `.ag-*` পাতার `<style>`-এ — Tailwind রিবিল্ড লাগে না।
 
 ## 🔒 PHP ভার্সন ও নিরাপত্তা (২০২৬-১০-২২-এ সংশোধিত)
 

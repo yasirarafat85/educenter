@@ -1211,3 +1211,17 @@ CREATE TABLE IF NOT EXISTS meta_images (
     created_at  DATETIME     DEFAULT CURRENT_TIMESTAMP,
     KEY idx_meta_images (is_active, sort_order)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 🤖 অ্যাডমিন এজেন্ট — রিপোর্টের ইতিহাস (শুধু সংখ্যা, 2026-12-03)
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    trigger_src VARCHAR(10)   NOT NULL DEFAULT 'page',
+    counts_json TEXT          NOT NULL,
+    n_high      INT           NOT NULL DEFAULT 0,
+    n_mid       INT           NOT NULL DEFAULT 0,
+    n_low       INT           NOT NULL DEFAULT 0,
+    ai_text     TEXT          NULL,
+    ai_cost     DECIMAL(10,6) NULL,
+    created_at  DATETIME      NOT NULL,
+    KEY idx_agent_time (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

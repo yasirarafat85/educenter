@@ -241,6 +241,7 @@ function admin_nav_groups(): array
 
     $groups[] = ['hub' => 'home', 'icon' => 'layout-dashboard', 'section' => '🏠 ড্যাশবোর্ড', 'items' => [
         ['key' => 'index', 'href' => 'index.php', 'file' => 'index.php', 'icon' => 'layout-dashboard', 'label' => 'ড্যাশবোর্ড'],
+        ['key' => 'agent', 'href' => 'agent.php', 'file' => 'agent.php', 'icon' => 'bot',              'label' => 'এজেন্ট রিপোর্ট'],
         ['key' => 'menu',  'href' => 'menu.php',  'file' => 'menu.php',  'icon' => 'layout-grid',      'label' => 'সব মেনু'],
         ['key' => 'guide', 'href' => 'guide.php', 'file' => 'guide.php', 'icon' => 'help-circle',      'label' => 'গাইড / সাহায্য'],
     ]];
