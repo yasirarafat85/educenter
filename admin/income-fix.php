@@ -59,6 +59,10 @@ function ifx_url(array $overrides = []): string
 function ifx_safe_return(): string
 {
     $r = preg_replace('/[\x00-\x1F\x7F]/', '', (string) ($_POST['return'] ?? ''));
+    // 🤖 এজেন্ট রিপোর্টের "📒 সবার খাতা বসান" এখানে POST করে — শুধু হুবহু `agent.php`-এ ফেরে
+    if ($r === 'agent.php') {
+        return $r;
+    }
     return ($r !== '' && strpos($r, 'income-fix.php') === 0) ? $r : 'income-fix.php';
 }
 

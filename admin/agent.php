@@ -67,6 +67,55 @@ function ag_delta(?array $prev, string $key, int $now): string
     return '<span class="ag-dl same">গতবারের মতোই</span>';
 }
 
+// ─────────────── ধাপ ২: "✅ করুন" বোতাম ───────────────
+// 🔴 এই পাতা নিজে কোনো কাজ করে না — প্রতিটা বোতাম **আগের প্রমাণিত হ্যান্ডলারেই** POST করে,
+//    কাজ শেষে এখানে ফেরে। টাকার নিয়ম নতুন করে লেখা হয়নি, হ্যান্ডলার নিজেই আবার অনুমতি/নিয়ম যাচাই করে।
+//    বোতাম দেখায় শুধু যাঁর ঐ কাজের অনুমতি আছে।
+$canDo = [
+    'claim'   => admin_can_action('payment-inbox.php', 'edit'),
+    'confirm' => admin_can_action('registrations.php', 'edit') || admin_task_allows('registrations.php', 'update-status'),
+    'group'   => admin_can_action('registrations.php', 'edit') || admin_task_allows('registrations.php', 'quick-group'),
+    'ensure'  => admin_can_action('income-fix.php', 'edit'),
+];
+
+function ag_action_html(?array $act, array $canDo, string $who): string
+{
+    if (!$act || empty($canDo[$act['type']] ?? false)) {
+        return '';
+    }
+    $csrf = csrf_field();
+    $btn = 'class="px-3 py-1.5 rounded-lg text-sm font-semibold text-white bg-green-600 whitespace-nowrap"';
+    $id = (int) $act['id'];
+    switch ($act['type']) {
+        case 'claim':
+            $amt = number_format((float) $act['amount'], 2, '.', '');
+            $msg = e(json_encode('৳' . $amt . ' টাকা ' . $who . '-এর অর্ডারের খাতায় জমা বসবে (SMS-এর আসল অঙ্ক), আয়েও যাবে।'
+                . (!empty($act['pending']) ? ' অর্ডারটা পেন্ডিং — সাথে কনফার্মও হবে।' : ''), JSON_UNESCAPED_UNICODE));
+            return '<form method="post" action="payment-inbox.php?action=claim-post" onsubmit="return confirmSubmit(this, ' . $msg . ', \'💰 খাতায় বসান\')">'
+                . $csrf . '<input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="amount" value="' . e($amt) . '">'
+                . (!empty($act['pending']) ? '<input type="hidden" name="confirm_order" value="1">' : '')
+                . '<input type="hidden" name="return_to" value="agent">'
+                . '<button type="submit" ' . $btn . '>💰 ৳' . e(number_format((float) $act['amount'])) . ' খাতায় বসান</button></form>';
+        case 'confirm':
+            $msg = e(json_encode($who . '-এর অর্ডার কনফার্ম হবে (খাতাও বসে যাবে, জমা ০ — টাকা এলে আলাদা করে বসাবেন)।', JSON_UNESCAPED_UNICODE));
+            return '<form method="post" action="registrations.php?action=update-status" onsubmit="return confirmSubmit(this, ' . $msg . ', \'✅ কনফার্ম\')">'
+                . $csrf . '<input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="status" value="confirmed">'
+                . '<input type="hidden" name="return_url" value="agent.php">'
+                . '<button type="submit" ' . $btn . '>✅ কনফার্ম</button></form>';
+        case 'group':
+            $out = '<div class="flex flex-wrap gap-1.5">';
+            foreach (['messenger' => 'মেসেঞ্জার', 'fb' => 'ফেসবুক'] as $f => $fl) {
+                $msg = e(json_encode($who . '-কে ' . $fl . ' গ্রুপে যোগ করেছেন? তাহলেই টিক দিন — টিক তোলা শুধু মূল অ্যাডমিন পারেন।', JSON_UNESCAPED_UNICODE));
+                $out .= '<form method="post" action="registrations.php?action=quick-group" onsubmit="return confirmSubmit(this, ' . $msg . ', \'✓ গ্রুপে যোগ\')">'
+                    . $csrf . '<input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="field" value="' . $f . '">'
+                    . '<input type="hidden" name="value" value="1"><input type="hidden" name="return_url" value="agent.php">'
+                    . '<button type="submit" ' . $btn . '>✓ ' . $fl . '-এ যোগ হয়েছে</button></form>';
+            }
+            return $out . '</div>';
+    }
+    return '';
+}
+
 require __DIR__ . '/includes/layout-top.php';
 ?>
 <style>
@@ -146,6 +195,14 @@ require __DIR__ . '/includes/layout-top.php';
                 </div>
                 <a href="<?= e($r['url']) ?>" class="text-sm font-semibold text-indigo-600 whitespace-nowrap">সব দেখুন →</a>
             </div>
+            <?php if (($r['bulk'] ?? '') === 'ensure_ledger' && $canDo['ensure']): ?>
+                <form method="post" action="income-fix.php?action=ensure-ledger" class="mt-2"
+                      onsubmit="return confirmSubmit(this, <?= e(json_encode('খাতা নেই এমন ' . (int) $r['count'] . 'টি কনফার্ম অর্ডারে কোর্সের সেটিংস দেখে কিস্তির খাতা বসবে। জমা ০ থাকবে — বইয়ের আয় এক পয়সাও বদলাবে না। টাকা এলে প্রতিটায় আলাদা করে বসাবেন।', JSON_UNESCAPED_UNICODE)) ?>, '📒 সবার খাতা বসান')">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="return" value="agent.php">
+                    <button type="submit" class="px-3 py-1.5 rounded-lg text-sm font-semibold text-white bg-green-600">📒 সবার খাতা বসান (জমা ০)</button>
+                </form>
+            <?php endif; ?>
             <?php if ($r['items']): ?>
                 <ul class="ag-items">
                     <?php foreach ($r['items'] as $it): ?>
@@ -154,6 +211,7 @@ require __DIR__ . '/includes/layout-top.php';
                                 <a href="<?= e($it['url']) ?>" class="font-semibold text-gray-800 hover:underline"><?= e($it['title']) ?></a>
                                 <?php if (($it['sub'] ?? '') !== ''): ?><small class="text-gray-500"><?= e($it['sub']) ?></small><?php endif; ?>
                             </div>
+                            <?= ag_action_html($it['act'] ?? null, $canDo, (string) $it['title']) ?>
                         </li>
                     <?php endforeach; ?>
                 </ul>

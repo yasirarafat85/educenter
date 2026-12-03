@@ -181,7 +181,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 . ' বইয়ের মোট আয় ' . pi_money($res['incBefore']) . ' → ' . pi_money($res['incAfter']) . '।'
                 . ' এখন বাকি ' . pi_money($res['balance']) . '।');
         }
-        redirect('payment-inbox.php');
+        // 🤖 এজেন্ট রিপোর্ট থেকে এলে সেখানেই ফেরে (নির্দিষ্ট চিহ্ন, URL নয় — খোলা রিডাইরেক্ট নয়)
+        redirect(($_POST['return_to'] ?? '') === 'agent' ? 'agent.php' : 'payment-inbox.php');
     }
 
     redirect('payment-inbox.php');

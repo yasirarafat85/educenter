@@ -68,6 +68,11 @@ function agent_can(array $def): bool
     if (!empty($def['super'])) {
         return false;
     }
+    // 🧩 স্টাফ-কাজ (যেমন "শুধু কনফার্ম") পাওয়া মডারেটর ঐ কাজের চেকটা দেখেন — হ্যান্ডলার
+    //    নিজেই আবার সীমা যাচাই করে (permissions.php-এর admin_staff_tasks())
+    if (!empty($def['task']) && function_exists('admin_task_granted') && admin_task_granted($def['task'])) {
+        return true;
+    }
     foreach ($def['sec'] as $s) {
         if (admin_can($s)) {
             return true;
@@ -276,7 +281,7 @@ function agent_checks(): array
 
         /* ───────────── 📋 অর্ডার ───────────── */
         [
-            'key' => 'pending_old', 'group' => 'orders', 'level' => 'mid', 'sec' => ['orders'],
+            'key' => 'pending_old', 'group' => 'orders', 'level' => 'mid', 'sec' => ['orders'], 'task' => 'order-confirm',
             'label' => '২ দিনের বেশি পেন্ডিং অর্ডার',
             'hint'  => 'অনেক দিন ধরে কনফার্ম/বাতিল কিছুই করা হয়নি।',
             'url'   => 'registrations.php?status=pending',
@@ -330,7 +335,7 @@ function agent_checks(): array
 
         /* ───────────── 👥 গ্রুপ ও পার্সেল ───────────── */
         [
-            'key' => 'group_missing', 'group' => 'parcel', 'level' => 'mid', 'sec' => ['parcel', 'orders'],
+            'key' => 'group_missing', 'group' => 'parcel', 'level' => 'mid', 'sec' => ['parcel', 'orders'], 'task' => 'group-add',
             'label' => 'টাকা দিয়েছেন, অথচ কোনো গ্রুপে যোগ হয়নি',
             'hint'  => 'খাতায় জমা আছে, কিন্তু ফেসবুক বা মেসেঞ্জার কোনো গ্রুপের টিক নেই। যোগ করে টিক দিন।',
             'url'   => 'course-parcel.php',

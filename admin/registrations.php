@@ -63,7 +63,9 @@ function safe_return_url(?string $url, string $fallback): string
     // 🔴 হোয়াইটলিস্ট — শুধু এই কয়টা পাতা (খোলা রিডাইরেক্ট গার্ড)। `month-work.php`
     //    যোগ হয়েছে ২০২৬-১০-১৫-তে: "এই মাসের কাজ" পাতার "জমা নিন" বোতাম এখানকার
     //    `pay-collect` হ্যান্ডলারেই POST করে, আর কাজ শেষে ওখানেই ফেরত যাওয়া দরকার।
-    $allowedPrefixes = ['registrations.php', 'course-data.php', 'month-work.php'];
+    //    `agent.php` (২০২৬-১২-০৩): এজেন্ট রিপোর্টের "✅ কনফার্ম"/"✓ গ্রুপে যোগ" বোতাম
+    //    এখানকার হ্যান্ডলারেই POST করে, কাজ শেষে এজেন্ট পাতায় ফেরে।
+    $allowedPrefixes = ['registrations.php', 'course-data.php', 'month-work.php', 'agent.php'];
     foreach ($allowedPrefixes as $prefix) {
         if ($url && strpos($url, $prefix) === 0) {
             return $url;
