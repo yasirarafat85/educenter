@@ -209,6 +209,10 @@ if (meta_feature_on() && meta_ready($db)) {
     $taskDefs[] = ['page' => 'meta-inbox.php', 'url' => 'meta-inbox.php?tab=comments', 'icon' => 'message-circle',
         'label' => 'ফেসবুকে নতুন কমেন্ট', 'hint' => 'পেইজের পোস্টে — উত্তর দিন বা "দেখা হয়েছে"', 'cls' => 'bg-blue-100 text-blue-600', 'num' => 'text-blue-600',
         'sql' => "SELECT COUNT(*) c FROM meta_comments WHERE status = 'new' AND is_page = 0"];
+    // ⏳ উত্তরের সময় শেষ হয়ে আসছে (খ-৬) — গণনা ইনবক্স/এজেন্টের একই ফাংশন থেকে (SQL নয়, তাই 'fn')
+    $taskDefs[] = ['page' => 'meta-inbox.php', 'url' => 'meta-inbox.php?tab=messages', 'icon' => 'hourglass',
+        'label' => 'ফেসবুকে উত্তরের সময় শেষ হচ্ছে', 'hint' => 'শেষবার মনে করিয়ে দেওয়ার সুযোগ — ২৪ ঘণ্টা পেরোলে আর লেখা যায় না', 'cls' => 'bg-amber-100 text-amber-600', 'num' => 'text-amber-600',
+        'fn' => fn() => count(mgr_expiring_contacts($db, 100))];
     // 📚 শেখার প্রস্তাব (ধাপ ২) — টেবিল না থাকলে বাদ
     if (db_has_table($db, 'meta_kb')) {
         $taskDefs[] = ['page' => 'meta-knowledge.php', 'url' => 'meta-knowledge.php?tab=learn', 'icon' => 'book-open',
@@ -230,7 +234,11 @@ foreach ($taskDefs as $td) {
     if (!admin_can_page($td['page'])) {
         continue;
     }
-    $n = $taskCount($td['sql']);
+    if (isset($td['fn'])) {
+        try { $n = (int) ($td['fn'])(); } catch (Throwable $e) { $n = null; }
+    } else {
+        $n = $taskCount($td['sql']);
+    }
     if ($n === null || $n < 1) {
         continue;
     }

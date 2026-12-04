@@ -98,6 +98,12 @@ try {
     error_log('meta-webhook: ' . $e->getMessage());
     meta_wh_out(500, 'error');
 }
+// 👶 বয়সের বোতামে ট্যাপ — সবার আগে (উত্তর দেওয়া ট্যাপ fresh থেকে বাদ যায়, নাহলে সাধারণ মেসেজ হয়ে নিয়ম/AI-তে যায়)
+try {
+    $got['fresh'] = mgr_age_respond($db, $got['fresh'] ?? []);
+} catch (Throwable $e) {
+    error_log('meta-webhook age: ' . $e->getMessage());
+}
 // অটো-উত্তর — 🔴 আলাদা try-তে, যাতে ব্যর্থ হলেও মেটা "জমা হয়নি" ভেবে আবার না পাঠায়
 // ক্রম: 🙈 স্প্যাম লুকানো → ⚡ নিয়ম → ❤️ প্রশংসায় ধন্যবাদ → 🤖 AI (প্রতিটা আগেরটার কাজ দেখে নেয়)
 try {

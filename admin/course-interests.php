@@ -216,7 +216,11 @@ require __DIR__ . '/includes/layout-top.php';
                         <span class="ml-1 text-xs px-1.5 py-0.5 rounded bg-purple-100 text-indigo-700" title="এই নাম্বার থেকে মোট <?= $dupCount ?> বার আগ্রহ জানানো হয়েছে">🔁 <?= $dupCount ?></span>
                     <?php endif; ?>
                 </td>
-                <td class="py-2.5 px-4 text-gray-600"><?= e($r['facebook_name'] ?: '-') ?></td>
+                <td class="py-2.5 px-4 text-gray-600"><?= e($r['facebook_name'] ?: '-') ?>
+                    <?php if (($r['source'] ?? '') === 'messenger'): ?>
+                        <div><?php if (!empty($r['meta_contact_id']) && admin_can('meta')): ?><a href="meta-inbox.php?tab=messages&amp;c=<?= (int) $r['meta_contact_id'] ?>" class="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700" title="ফেসবুক ইনবক্সের কথোপকথন খুলুন">📨 মেসেঞ্জার থেকে ↗</a><?php else: ?><span class="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">📨 মেসেঞ্জার থেকে</span><?php endif; ?></div>
+                    <?php endif; ?>
+                </td>
                 <td class="py-2.5 px-4 text-gray-700"><?= e($courseLabel ?: '-') ?></td>
                 <td class="py-2.5 px-4">
                     <?php if ($reasonLabel === '' && $whenLabel === ''): ?>

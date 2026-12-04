@@ -1,5 +1,5 @@
 /**
- * @license lucide (subset: 155 icons — build/lucide-subset.js দিয়ে তৈরি, হাতে এডিট করবেন না) v0.469.0 - ISC
+ * @license lucide (subset: 156 icons — build/lucide-subset.js দিয়ে তৈরি, হাতে এডিট করবেন না) v0.469.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
@@ -794,6 +794,17 @@
       ["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }],
       ["path", { d: "M3 3v5h5" }],
       ["path", { d: "M12 7v5l4 2" }]
+    ]
+  ];
+
+  const Hourglass = [
+    "svg",
+    defaultAttributes,
+    [
+      ["path", { d: "M5 22h14" }],
+      ["path", { d: "M5 2h14" }],
+      ["path", { d: "M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" }],
+      ["path", { d: "M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" }]
     ]
   ];
 
@@ -1958,6 +1969,7 @@
     HelpCircle: CircleHelp,
     History: History,
     Home: House,
+    Hourglass: Hourglass,
     Image: Image,
     Images: Images,
     Import: Import,

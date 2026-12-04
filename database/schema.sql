@@ -678,8 +678,11 @@ CREATE TABLE course_interests (
     start_when    VARCHAR(20)  NOT NULL DEFAULT '',    -- কবে শুরু করতে চান: now/1_3m/6m/unsure
     status        VARCHAR(20)  NOT NULL DEFAULT 'new', -- new / contacted
     ip_address    VARCHAR(45)  DEFAULT NULL,
+    source        VARCHAR(12)  DEFAULT NULL,           -- 'messenger' = ফেসবুক ইনবক্স থেকে তোলা; NULL = ওয়েবসাইটের ফর্ম
+    meta_contact_id INT UNSIGNED DEFAULT NULL,         -- meta_contacts.id (FK নয়)
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (batch_id) REFERENCES course_batches(id) ON DELETE SET NULL,
+    INDEX idx_ci_meta_contact (meta_contact_id),
     INDEX idx_ci_phone (contact_phone),
     INDEX idx_ci_status (status),
     INDEX idx_ci_created (created_at)

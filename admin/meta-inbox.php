@@ -228,6 +228,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== '') {
         redirect(mi_back('messages', ['c' => $cid]) . '#mi-reply');
     }
 
+    // ── 💚 মেসেঞ্জারের মানুষকে আগ্রহ তালিকায় তোলা (খ-৫) — meta edit (কেন্দ্রীয় গার্ড) + orders edit ──
+    if ($action === 'add-interest') {
+        $cid = (int) ($_POST['contact_id'] ?? 0);
+        if (!admin_can('orders', 'edit')) { set_flash('error', 'আগ্রহ তালিকায় তুলতে "অর্ডার" সেকশনে সম্পাদনার অনুমতি লাগে।'); redirect(mi_back('messages', ['c' => $cid])); }
+        $st = $db->prepare('SELECT * FROM meta_contacts WHERE id = :id');
+        $st->execute(['id' => $cid]);
+        $contact = $st->fetch();
+        if (!$contact) { set_flash('error', 'কথোপকথনটা পাওয়া যায়নি।'); redirect(mi_back('messages')); }
+        try {
+            $r = mgr_add_interest($db, $contact, (int) ($_POST['batch_id'] ?? 0), (string) ($_POST['phone'] ?? ''),
+                (string) ($_POST['child_name'] ?? ''), (string) ($_POST['remarks'] ?? ''), (string) ($_POST['phone_owner'] ?? 'mother'));
+        } catch (Throwable $e) {
+            error_log('meta add-interest: ' . $e->getMessage());
+            $r = ['ok' => false, 'dup' => false, 'error' => 'সেভ করা যায়নি — আবার চেষ্টা করুন।'];
+        }
+        if ($r['ok']) { set_flash('success', '💚 আগ্রহ তালিকায় তোলা হলো — নতুন ব্যাচ খুললে "আগ্রহ তালিকা" পাতা থেকে খুঁজে পাবেন।'); }
+        else {
+            if (!$r['dup']) { $_SESSION['mi_int_old'][$cid] = $_POST; }
+            set_flash($r['dup'] ? 'success' : 'error', ($r['dup'] ? 'ℹ️ ' : '') . $r['error']);
+        }
+        redirect(mi_back('messages', ['c' => $cid]) . '#mi-lead');
+    }
+
     // ── কথোপকথন শেষ/আবার খোলা ──
     if ($action === 'contact-status') {
         $cid = (int) ($_POST['contact_id'] ?? 0);
@@ -362,6 +385,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== '') {
 /* ─────────────────────────── দেখানোর ডেটা ─────────────────────────── */
 $cfg = meta_cfg();
 $counts = ['contacts' => 0, 'comments' => 0];
+$leadPhones = []; $leadOrders = []; $leadLedger = []; $leadInterests = []; $leadBatches = []; $expiring = [];
 $contacts = []; $thread = []; $openContact = null; $comments = []; $replies = []; $posts = []; $batchOpts = [];
 $cStatus = in_array($_GET['st'] ?? '', ['new', 'done', 'all'], true) ? $_GET['st'] : 'new';
 $q = trim((string) ($_GET['q'] ?? ''));
@@ -383,6 +407,7 @@ if ($ready) {
 
         if ($tab === 'messages') {
             meta_fill_names($db);
+            $expiring = mgr_expiring_contacts($db); // ⏳ খ-৬ — শুধু তালিকা, কিছুই পাঠানো হয় না
             $where = ''; $params = [];
             if ($q !== '') {
                 $where = "WHERE CONCAT_WS(' ', name, last_text) LIKE :q ESCAPE '!'";
@@ -401,6 +426,21 @@ if ($ready) {
                     $st = $db->prepare('SELECT * FROM (SELECT * FROM meta_messages WHERE contact_id = :id ORDER BY sent_at DESC, id DESC LIMIT 150) t ORDER BY sent_at ASC, id ASC');
                     $st->execute(['id' => $cid]);
                     $thread = $st->fetchAll();
+                    // 📣 খ-৫/৮: মেসেজে থাকা নম্বর → অর্ডার (শুধু অর্ডার দেখার অনুমতি থাকলে) ও আগ্রহ তালিকা
+                    $leadPhones = mgr_contact_phones($db, $cid);
+                    if ($leadPhones && admin_can('orders')) {
+                        $leadOrders = mgr_phone_orders($db, $leadPhones);
+                        if ($leadOrders) {
+                            try {
+                                require_once __DIR__ . '/includes/payments.php';
+                                $leadLedger = pay_fetch_many($db, array_map('intval', array_column($leadOrders, 'id')));
+                            } catch (Throwable $e) { $leadLedger = []; }
+                        }
+                    }
+                    if (admin_can('orders')) {
+                        $leadInterests = mgr_contact_interests($db, $cid, $leadPhones);
+                        if (admin_can('orders', 'edit')) { $leadBatches = mgr_active_batches($db); }
+                    }
                     // খুলে দেখলেই "পড়া হয়েছে"
                     if ((int) $openContact['unread'] > 0) {
                         $db->prepare('UPDATE meta_contacts SET unread = 0 WHERE id = :id')->execute(['id' => $cid]);
@@ -615,6 +655,33 @@ require __DIR__ . '/includes/layout-top.php';
 .mi-ai-btn{padding:.4rem .8rem;border-radius:.6rem;background:#7C3AED;color:#fff;font-size:.82rem;font-weight:700}
 .mi-ai-x{padding:.4rem .8rem;border-radius:.6rem;background:#fff;border:1px solid #DDD6FE;color:#6B7280;font-size:.82rem;font-weight:600}
 .mi-ai-gen button[disabled]{opacity:.6}
+.mi-exp{background:#FFFBEB;border:1px solid #FDE68A;border-radius:1rem;padding:.75rem 1rem;margin-bottom:1rem;min-width:0}
+.mi-exp>summary{cursor:pointer;font-weight:800;color:#92400E;overflow-wrap:anywhere}
+.mi-exp-h{font-size:.8rem;color:#78350F;margin:.4rem 0 .5rem;line-height:1.6}
+.mi-exp-row{display:flex;flex-wrap:wrap;gap:.25rem .6rem;align-items:center;padding:.5rem .6rem;border-radius:.7rem;background:#fff;border:1px solid #FDE68A;margin-top:.4rem;min-width:0}
+.mi-exp-row b{color:#1F2937;overflow-wrap:anywhere}
+.mi-exp-t{font-size:.75rem;font-weight:700;color:#B45309}
+.mi-exp-p{font-size:.72rem;font-weight:700;color:#065F46;background:#D1FAE5;border-radius:.4rem;padding:0 .35rem}
+.mi-exp-s{flex-basis:100%;font-size:.78rem;color:#6B7280;overflow-wrap:anywhere;min-width:0}
+.mi-lead{padding:.6rem .8rem;border-bottom:1px solid rgb(var(--c-border,229 231 235));display:grid;gap:.5rem;min-width:0}
+.mi-ord{background:#F0F9FF;border:1px solid #BAE6FD;border-radius:.8rem;padding:.55rem .7rem;min-width:0}
+.mi-ord-h{font-size:.8rem;font-weight:800;color:#075985;overflow-wrap:anywhere}.mi-ord-h span{font-weight:400;color:#0369A1}
+.mi-ord-n{font-size:.8rem;color:#475569;margin-top:.25rem}
+.mi-ord-r{display:flex;flex-wrap:wrap;gap:.3rem .45rem;align-items:center;margin-top:.4rem;font-size:.8rem;min-width:0}
+.mi-ord-t{font-weight:700;color:#1E3A8A;overflow-wrap:anywhere;min-width:0;flex-basis:100%}
+.mi-ord-c{background:#fff;border:1px solid #E5E7EB;border-radius:.45rem;padding:0 .4rem;color:#374151;overflow-wrap:anywhere;min-width:0}
+.mi-ord-c.due{background:#FEF2F2;border-color:#FECACA;color:#991B1B;font-weight:700}.mi-ord-c.ok{color:#166534}
+.mi-ord-c a{color:#2563EB;font-weight:600}
+.mi-int-chip{font-size:.82rem;font-weight:700;color:#166534;background:#DCFCE7;border-radius:.6rem;padding:.35rem .6rem;overflow-wrap:anywhere}
+.mi-int-chip a{color:#15803D;text-decoration:underline;font-weight:600}
+.mi-int>summary{cursor:pointer;font-weight:700;color:#15803D;font-size:.85rem;list-style:none;overflow-wrap:anywhere}
+.mi-int>summary::-webkit-details-marker{display:none}.mi-int>summary span{font-weight:400;color:#6B7280}
+.mi-int-f{display:grid;gap:.3rem;margin-top:.5rem;padding:.6rem;border-radius:.8rem;background:#F0FDF4;border:1px solid #BBF7D0;min-width:0}
+.mi-int-f label{font-size:.8rem;font-weight:700;color:#374151;margin-top:.2rem}.mi-int-f label span{font-weight:400;color:#6B7280}
+.mi-int-f select,.mi-int-f input[type=tel],.mi-int-f input[type=text]{width:100%;min-width:0;border:1px solid #D1D5DB;border-radius:.7rem;padding:.45rem .7rem;font-size:16px;background:#fff}
+.mi-int-o{display:flex;gap:1rem}.mi-int-o label{font-weight:600;margin:0;display:flex;gap:.3rem;align-items:center}
+.mi-int-b{justify-self:start;margin-top:.4rem;padding:.5rem 1rem;border-radius:.7rem;background:#16A34A;color:#fff;font-weight:700;font-size:.85rem}
+.mi-agebox{background:#EFF6FF;border-color:#BFDBFE}
 </style>
 
 <?php if (!$ready): ?>
@@ -644,6 +711,20 @@ require __DIR__ . '/includes/layout-top.php';
             <p class="text-sm text-gray-500 mt-1">সংযোগ ঠিক হয়ে গেলে পেইজের মেসেজ এখানে আসবে। আগের মেসেজ আনতে "সংযোগ" ট্যাবে "পুরনো মেসেজ আনুন" চাপুন।</p>
         </div>
     <?php elseif ($ready): ?>
+    <?php if ($expiring && !$openContact): ?>
+    <details class="mi-exp" open>
+        <summary>⏳ উত্তরের সময় শেষ হয়ে আসছে — <?= count($expiring) ?> জন</summary>
+        <p class="mi-exp-h">শেষ মেসেজের ২৪ ঘণ্টা পর মেটার নিয়মে আর উত্তর পাঠানো যায় না। এঁরা উত্তর পেয়েছেন কিন্তু তারপর কিছু বলেননি, আর কোনো অর্ডারে এঁদের নম্বর মেলেনি — চাইলে শেষবার নিজে লিখে মনে করিয়ে দিন। <b>কোনো মেসেজ নিজে থেকে যায় না।</b></p>
+        <?php foreach ($expiring as $ex): ?>
+            <a class="mi-exp-row" href="<?= e(mi_back('messages', ['c' => (int) $ex['id']])) ?>#mi-reply">
+                <b><?= e(mi_contact_name($ex)) ?></b>
+                <span class="mi-exp-t">⏱ বাকি <?= e(mgr_left_label((float) $ex['hours_left'])) ?></span>
+                <?php if ($ex['priced']): ?><span class="mi-exp-p">💰 সম্ভবত দাম জেনেছেন</span><?php endif; ?>
+                <span class="mi-exp-s"><?= e(meta_snippet($ex['last_text'], 70)) ?></span>
+            </a>
+        <?php endforeach; ?>
+    </details>
+    <?php endif; ?>
     <div class="mi-grid <?= $openContact ? 'has-open' : '' ?>">
         <div class="bg-white rounded-2xl shadow overflow-hidden <?= $openContact ? 'mi-listbox-hide' : '' ?>" style="min-width:0">
             <form method="get" id="miSearchForm" class="p-3 border-b flex gap-2">
@@ -703,6 +784,70 @@ require __DIR__ . '/includes/layout-top.php';
                     <button type="submit" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700"><?= $openContact['status'] === 'done' ? '↩ আবার খুলুন' : '✓ শেষ হয়েছে' ?></button>
                 </form>
             </div>
+            <?php
+            $canOrders = admin_can('orders');
+            $canLead = admin_can('orders', 'edit') && admin_can_action('meta-inbox.php', 'edit');
+            if ($canOrders && ($leadPhones || $leadInterests || $canLead)): ?>
+            <div class="mi-lead" id="mi-lead">
+                <?php if ($leadPhones): ?>
+                <div class="mi-ord">
+                    <p class="mi-ord-h">🔎 মেসেজের নম্বরে যা পাওয়া গেল <span>(<?= e(implode(', ', $leadPhones)) ?> — শুধু আপনি দেখছেন)</span></p>
+                    <?php if (!$leadOrders): ?>
+                        <p class="mi-ord-n">এই নম্বরে কোনো রেজিস্ট্রেশন/অর্ডার মেলেনি।</p>
+                    <?php endif; ?>
+                    <?php foreach ($leadOrders as $lo):
+                        $lrows = $leadLedger[(int) $lo['id']] ?? [];
+                        $due = $lrows ? (float) pay_summary($lrows)['balance'] : (float) ($lo['due_amount'] ?? 0);
+                        $pb = $lo['_parcel'];
+                        $stLbl = ['pending' => '⏳ পেন্ডিং', 'confirmed' => '✅ কনফার্ম', 'shipped' => '🚚 পাঠানো', 'delivered' => '📦 পৌঁছেছে', 'cancelled' => '✕ বাতিল'][$lo['status']] ?? $lo['status'];
+                    ?>
+                    <div class="mi-ord-r">
+                        <a href="registrations.php?action=view&id=<?= (int) $lo['id'] ?>" target="_blank" rel="noopener" class="mi-ord-t"><?= e((string) $lo['customer_name']) ?> · <?= e((string) $lo['item_title']) ?><?= $lo['batch'] ? ' · ' . e((string) $lo['batch']) : '' ?> ↗</a>
+                        <span class="mi-ord-c"><?= e($stLbl) ?></span>
+                        <span class="mi-ord-c <?= $due > 0.009 ? 'due' : 'ok' ?>"><?= $due > 0.009 ? 'বাকি ৳' . e(number_format($due)) : 'বাকি নেই' ?></span>
+                        <?php if ($pb): ?>
+                            <span class="mi-ord-c">📦 <?= e((string) $pb['period_label']) ?>: <?= e(['sent' => 'পাঠানো', 'draft' => 'প্রস্তুত', 'failed' => 'ব্যর্থ', 'declined' => 'যাবে না'][$pb['send_status']] ?? (string) $pb['send_status']) ?><?php if (!empty($pb['tracking_url']) && preg_match('~^https?://~i', (string) $pb['tracking_url'])): ?> · <a href="<?= e((string) $pb['tracking_url']) ?>" target="_blank" rel="noopener noreferrer">ট্র্যাকিং ↗</a><?php endif; ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+                <?php endif; ?>
+                <?php if ($leadInterests): ?>
+                    <p class="mi-int-chip">💚 আগ্রহ তালিকায় আছেন — <?= e(implode(', ', array_unique(array_map(fn($x) => (string) $x['item_title'], $leadInterests)))) ?> <a href="course-interests.php" target="_blank" rel="noopener">দেখুন ↗</a></p>
+                <?php endif; ?>
+                <?php if ($canLead && $leadBatches):
+                    $io = $_SESSION['mi_int_old'][(int) $openContact['id']] ?? [];
+                    unset($_SESSION['mi_int_old'][(int) $openContact['id']]);
+                    $ioPhone = (string) ($io['phone'] ?? ($leadPhones[0] ?? ''));
+                ?>
+                <details class="mi-int" <?= $io ? 'open' : '' ?>>
+                    <summary>💚 আগ্রহ তালিকায় তুলুন <span>— ভর্তি হননি, পরে জানাতে চান</span></summary>
+                    <form method="post" action="<?= e(mi_back('messages', ['action' => 'add-interest'])) ?>" class="mi-int-f">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="contact_id" value="<?= (int) $openContact['id'] ?>">
+                        <label>কোর্স</label>
+                        <select name="batch_id" required>
+                            <option value="">— বেছে নিন —</option>
+                            <?php foreach ($leadBatches as $lb): ?>
+                                <option value="<?= (int) $lb['id'] ?>" <?= (int) ($io['batch_id'] ?? 0) === (int) $lb['id'] ? 'selected' : '' ?>><?= e($lb['title'] . ($lb['batch_name'] ? ' — ' . $lb['batch_name'] : '') . (course_reg_open($lb) ? ' (ভর্তি চলছে)' : ' (বন্ধ)')) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <label>মোবাইল নম্বর <span>(বাধ্যতামূলক — নতুন ব্যাচ খুললে এই নম্বরেই জানাবেন)</span></label>
+                        <input type="tel" name="phone" inputmode="numeric" autocomplete="off" required maxlength="20" value="<?= e($ioPhone) ?>" placeholder="01XXXXXXXXX">
+                        <div class="mi-int-o">
+                            <label><input type="radio" name="phone_owner" value="mother" <?= ($io['phone_owner'] ?? 'mother') !== 'father' ? 'checked' : '' ?>> মায়ের</label>
+                            <label><input type="radio" name="phone_owner" value="father" <?= ($io['phone_owner'] ?? '') === 'father' ? 'checked' : '' ?>> বাবার</label>
+                        </div>
+                        <label>শিশুর নাম <span>(ঐচ্ছিক)</span></label>
+                        <input type="text" name="child_name" maxlength="150" autocomplete="off" value="<?= e((string) ($io['child_name'] ?? '')) ?>">
+                        <label>মন্তব্য <span>(ঐচ্ছিক — যেমন "বয়স 3, পরের ব্যাচে")</span></label>
+                        <input type="text" name="remarks" maxlength="500" autocomplete="off" value="<?= e((string) ($io['remarks'] ?? '')) ?>">
+                        <button type="submit" class="mi-int-b">💚 সেভ করুন</button>
+                    </form>
+                </details>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
             <div class="mi-bubbles" id="miThread">
                 <?php if (!$thread): ?><p class="text-sm text-gray-400">কোনো মেসেজ নেই।</p><?php endif; ?>
                 <?php foreach ($thread as $m):
@@ -728,6 +873,11 @@ require __DIR__ . '/includes/layout-top.php';
                     foreach (array_reverse($thread) as $tm) { if ($tm['direction'] === 'in' && trim((string) $tm['text']) !== '') { $lastIn = (string) $tm['text']; break; } }
                     $sugs = $lastIn !== '' ? mkb_suggest($db, $lastIn, 'message', $openContact['name'] ?? null) : [];
                     mi_suggest_box($sugs, 'mi-reply');
+                    if (mgr_age_picker_on() && mgr_age_buttons($db)) {
+                        echo '<div class="mi-sug mi-agebox"><button type="button" class="mi-sug-b" data-mi-fill="mi-reply" data-text="' . e(mgr_age_question() . "\n" . MGR_AGE_TOKENS[0]) . '">'
+                           . '<span class="mi-sug-l">👶 বয়সের বোতাম পাঠান</span>' . e(implode(' · ', array_map(fn($a) => $a . ' বছর', mgr_age_buttons($db))))
+                           . ' — অভিভাবক ট্যাপ করলে ঐ বয়সের কোর্স নিজে থেকেই যাবে</button></div>';
+                    }
                     mi_ai_box(mai_latest_draft($db, 'message', (string) $openContact['psid']), 'mi-reply', 'message', (string) $openContact['psid'],
                               ['contact_id' => (int) $openContact['id']], $aiOn && $lastIn !== '');
                 ?>

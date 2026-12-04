@@ -64,6 +64,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== '') {
         redirect(mk_back('rules') . '#mk-cauto');
     }
 
+    // ── 👶 মেসেঞ্জারে বয়সের বোতাম (খ-৭, শুধু মূল অ্যাডমিন) ──
+    if ($action === 'age-cfg') {
+        if (!admin_is_super()) { set_flash('error', 'বয়সের বোতাম চালু/বন্ধ শুধু মূল অ্যাডমিন পারেন।'); redirect(mk_back('rules') . '#mk-age'); }
+        update_setting('meta_age_picker_on', !empty($_POST['age_on']) ? '1' : '0');
+        update_setting('meta_age_picker_text', mb_substr(trim(preg_replace('/\s+/u', ' ', (string) ($_POST['age_text'] ?? ''))), 0, 300));
+        set_flash('success', '✅ বয়সের বোতামের সেটিংস সংরক্ষণ হলো।');
+        redirect(mk_back('rules') . '#mk-age');
+    }
+
     // ── নিয়ম সেভ ──
     if ($action === 'rule-save') {
         $id = (int) ($_POST['id'] ?? 0);
@@ -501,6 +510,19 @@ require __DIR__ . '/includes/layout-top.php';
         <label class="mt-3">📩 ইনবক্সে পাঠানোর পর কমেন্টে যে ছোট লেখা যাবে</label>
         <input type="text" name="inbox_public" maxlength="200" value="<?= e((string) get_setting('meta_inbox_public_text')) ?>" placeholder="ইনবক্স চেক করবেন প্লিজ" <?= $isSuper ? '' : 'disabled' ?>>
         <p class="mk-hint">যেসব নিয়মে "ইনবক্সে কী পাঠাবেন" লেখা আছে, সেগুলোতে শব্দ মিললে বিস্তারিত ইনবক্সে যায় আর কমেন্টে শুধু এই লেখা (দাম কমেন্টে যায় না)। খালি রাখলে: "ইনবক্স চেক করবেন প্লিজ"</p>
+        <?php if ($isSuper): ?><div class="mk-row mt-3"><button type="submit" class="mk-btn bg-indigo-600 text-white">💾 সংরক্ষণ করুন</button></div>
+        <?php else: ?><p class="text-xs text-gray-500 mt-2">বদলানো শুধু মূল অ্যাডমিন পারেন।</p><?php endif; ?>
+    </form>
+
+    <?php $ageOn = mgr_age_picker_on(); $ageBtns = mgr_age_buttons($db); ?>
+    <form method="post" action="<?= e(mk_back('rules', ['action' => 'age-cfg'])) ?>" class="mk-card mk-f" id="mk-age">
+        <?= csrf_field() ?>
+        <p class="font-bold text-gray-800">👶 মেসেঞ্জারে বয়সের বোতাম <span class="text-xs font-normal text-gray-500">(AI নয়, খরচ ০)</span></p>
+        <p class="mk-hint">চালু থাকলে ইনবক্সে "👶 বয়সের বোতাম পাঠান" আসে। মেসেজের নিচে বোতাম যায় — <?= $ageBtns ? e(implode(' · ', array_map(fn($a) => $a . ' বছর', $ageBtns))) : '<b>এখন কোনো সক্রিয় কোর্সে বয়স দেওয়া নেই — কোর্স-ব্যাচে "বয়স থেকে/পর্যন্ত" বসালে তবেই বোতাম হবে</b>' ?>। অভিভাবক ট্যাপ করলে ঐ বয়সের ভর্তি-চলা কোর্সের নাম ও লিংক নিজে থেকেই যায় (ভর্তি বন্ধ থাকলে আগ্রহ জানানোর লিংক)। বয়সের হিসাব কোর্স পাতার হুবহু।</p>
+        <p class="mk-hint">নিয়মের উত্তরেও লিখতে পারেন <code>{বয়সের বোতাম}</code> — তখন ঐ উত্তরের নিচে বোতাম বসবে।</p>
+        <label style="font-weight:600;display:flex;gap:.5rem;align-items:flex-start;margin-top:.75rem"><input type="checkbox" name="age_on" value="1" <?= $ageOn ? 'checked' : '' ?> <?= $isSuper ? '' : 'disabled' ?> style="margin-top:.3rem"> <span>👶 বয়সের বোতাম চালু</span></label>
+        <label class="mt-3">বোতামের সাথের প্রশ্ন</label>
+        <input type="text" name="age_text" maxlength="300" value="<?= e((string) get_setting('meta_age_picker_text')) ?>" placeholder="<?= e(mgr_age_question()) ?>" <?= $isSuper ? '' : 'disabled' ?>>
         <?php if ($isSuper): ?><div class="mk-row mt-3"><button type="submit" class="mk-btn bg-indigo-600 text-white">💾 সংরক্ষণ করুন</button></div>
         <?php else: ?><p class="text-xs text-gray-500 mt-2">বদলানো শুধু মূল অ্যাডমিন পারেন।</p><?php endif; ?>
     </form>

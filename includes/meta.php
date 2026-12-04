@@ -13,6 +13,7 @@
 
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/meta-media.php';
+require_once __DIR__ . '/meta-growth.php'; // 📣 ভর্তি বাড়ানো (নম্বর চেনা · আগ্রহ তালিকা · ২৪ ঘণ্টা · বয়সের বোতাম)
 
 const META_DEFAULT_VERSION = 'v24.0';
 // মেটার নিয়ম: অভিভাবকের শেষ মেসেজের পর ২৪ ঘণ্টার মধ্যেই সাধারণ উত্তর পাঠানো যায়
@@ -322,7 +323,11 @@ function meta_ingest(PDO $db, array $payload, string $pageId): array
                 $ok = meta_store_message($db, $psid, $echo ? 'out' : 'in', (string) ($m['mid'] ?? ''),
                     (string) ($m['text'] ?? ''), (array) ($m['attachments'] ?? []), $echo ? 'page' : 'webhook', $at);
                 $ok ? $n['messages']++ : $n['ignored']++;
-                if ($ok && !$echo && trim((string) ($m['text'] ?? '')) !== '') {
+                $qr = !$echo ? (string) ($m['quick_reply']['payload'] ?? '') : '';
+                if ($ok && $qr !== '' && mgr_age_from_payload($qr) !== null) {
+                    // 👶 বয়সের বোতামে ট্যাপ — উত্তর দেয় mgr_age_respond() (নিয়ম/AI-র আগে)
+                    $n['fresh'][] = ['type' => 'quick', 'psid' => $psid, 'payload' => $qr, 'text' => (string) ($m['text'] ?? '')];
+                } elseif ($ok && !$echo && trim((string) ($m['text'] ?? '')) !== '') {
                     $n['fresh'][] = ['type' => 'message', 'psid' => $psid, 'text' => (string) $m['text']];
                 }
             } elseif (isset($ev['postback']) && is_array($ev['postback'])) {
@@ -370,7 +375,10 @@ function meta_ingest(PDO $db, array $payload, string $pageId): array
 /** মেসেঞ্জারে উত্তর পাঠানো। ফেরত: ['ok', 'error'] */
 function meta_send_message(PDO $db, array $contact, string $text, string $by, string $source = 'admin'): array
 {
-    $text = trim($text);
+    // 👶 লেখায় "{বয়সের বোতাম}" থাকলে চিহ্নটা ছেঁটে নিচে বয়সের বোতাম বসে (সুইচ চালু ও বয়স-দেওয়া কোর্স থাকলে)
+    $text = trim(mgr_age_token_strip($text, $ageToken));
+    $quick = $ageToken && mgr_age_picker_on() ? mgr_quick_replies($db) : [];
+    if ($text === '' && $quick) { $text = mgr_age_question(); }
     if ($text === '') { return ['ok' => false, 'error' => 'উত্তর লেখা খালি।']; }
     if (mb_strlen($text) > 2000) { return ['ok' => false, 'error' => 'উত্তর ২০০০ অক্ষরের বেশি হতে পারবে না।']; }
     if (!meta_window_open($contact['last_in_at'] ?? null)) {
@@ -380,9 +388,10 @@ function meta_send_message(PDO $db, array $contact, string $text, string $by, st
     $r = meta_graph('POST', $c['page_id'] . '/messages', [], [
         'recipient'      => ['id' => (string) $contact['psid']],
         'messaging_type' => 'RESPONSE',
-        'message'        => ['text' => $text],
+        'message'        => $quick ? ['text' => $text, 'quick_replies' => $quick] : ['text' => $text],
     ]);
     if (!$r['ok']) { return ['ok' => false, 'error' => 'ফেসবুক পাঠাতে দেয়নি: ' . $r['error']]; }
+    if ($quick) { $text .= "\n[বোতাম: " . implode(' · ', array_column($quick, 'title')) . ']'; }
     $mid = (string) ($r['data']['message_id'] ?? '');
     if (!meta_store_message($db, (string) $contact['psid'], 'out', $mid !== '' ? $mid : null, $text, [], $source, date('Y-m-d H:i:s'), $by)
         && $mid !== '') {

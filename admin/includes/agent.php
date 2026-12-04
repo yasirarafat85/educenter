@@ -431,6 +431,26 @@ function agent_checks(): array
             },
         ],
         [
+            'key' => 'fb_expiring', 'group' => 'contact', 'level' => 'mid', 'sec' => ['meta'],
+            'label' => 'ফেসবুকে উত্তরের সময় শেষ হয়ে আসছে',
+            'hint'  => 'উত্তর পেয়েছেন কিন্তু তারপর কিছু বলেননি, অর্ডারও নেই — ২৪ ঘণ্টা পেরোলে আর লেখা যাবে না। শেষবার নিজে মনে করিয়ে দিন (কিছুই নিজে থেকে যায় না)।',
+            'url'   => 'meta-inbox.php?tab=messages',
+            'run'   => function (PDO $db): array {
+                require_once dirname(__DIR__, 2) . '/includes/meta.php';
+                if (!meta_feature_on() || !meta_ready($db)) {
+                    return ['count' => 0, 'items' => []];
+                }
+                $rows = mgr_expiring_contacts($db, 100);
+                $items = [];
+                foreach (array_slice($rows, 0, AGENT_SAMPLE) as $r) {
+                    $items[] = ['title' => trim((string) $r['name']) ?: 'নাম জানা নেই',
+                                'sub' => 'বাকি ' . mgr_left_label((float) $r['hours_left']) . ($r['priced'] ? ' · সম্ভবত দাম জেনেছেন' : ''),
+                                'url' => 'meta-inbox.php?tab=messages&c=' . (int) $r['id']];
+                }
+                return ['count' => count($rows), 'items' => $items];
+            },
+        ],
+        [
             'key' => 'fb_comments', 'group' => 'contact', 'level' => 'mid', 'sec' => ['meta'],
             'label' => 'ফেসবুকে নতুন কমেন্ট',
             'hint'  => 'পেইজের পোস্টে — উত্তর দিন বা "দেখা হয়েছে" করুন।',
