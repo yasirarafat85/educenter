@@ -15,7 +15,7 @@
 - 📨 ফেসবুক ইনবক্স (মেটা অ্যাপ) — কী বানানো হলো, সেটআপের ধাপ, সমস্যা ও সমাধান, সুবিধা-অসুবিধা, App Review (২০২৬-১১-১৮) → [META-INBOX-LOG.md](META-INBOX-LOG.md)
 - 🤖 অটোমেশন — পেমেন্ট যাচাই হলেই অটো গ্রুপ লিংক + আরও ৩ ধাপ (📋 **পরিকল্পনা, কিছুই করা হয়নি**, ২০২৬-১০-২৪) → [AUTOMATION-PLAN.md](AUTOMATION-PLAN.md)
 - 🤖 অ্যাডমিন এজেন্ট — চেকার · "✅ করুন" · AI সারসংক্ষেপ, তিন ধাপ (২০২৬-১২-০৩) → [AGENT-PLAN.md](AGENT-PLAN.md)
-- 📣 ইনবক্স থেকে ভর্তি · প্রমোশন · সাপ্তাহিক সারসংক্ষেপ — আইডিয়া ৫–১৪ + ফেসবুকের নিয়মের সীমা (খ·গ ✅ ২০২৬-১২-০৪; ঘ পরিকল্পনা) → [META-GROWTH-PLAN.md](META-GROWTH-PLAN.md)
+- 📣 ইনবক্স থেকে ভর্তি · প্রমোশন · সাপ্তাহিক সারসংক্ষেপ — আইডিয়া ৫–১৪ + ফেসবুকের নিয়মের সীমা (খ·গ·ঘ-১৪·ঙ ✅ ২০২৬-১২-০৪; ঘ-১৩ পরিকল্পনা) → [META-GROWTH-PLAN.md](META-GROWTH-PLAN.md)
 
 ---
 
@@ -1298,6 +1298,7 @@ PHP-র **নিজের** ভেতরের দুটো বাগ, CVSS **9.
 - **রেফারেল কোড** `users.ref_code` (UNIQUE, র‍্যান্ডম ৮ অক্ষর) — `account.php` খুললে বানায় (প্রিভিউ মোডে নয়); লিংক `/courses?r=<code>`।
 - **রিপোর্ট** `mgr_ref_report()` (meta-growth.php) → meta-knowledge.php রিপোর্ট ট্যাব `#mk-refrep`; অর্ডারের `reg_more_panel()`-এ "কোথা থেকে এলেন"।
 - **💬 আগ্রহীদের WhatsApp** (`admin/course-interests.php`): `ci_open_batch()` (একই ব্যাচ খোলা, নাহলে একই কোর্সের খোলা ব্যাচ — `course_reg_open()`) · `ci_notify_text()` → `interest_notify_message()` (ছাঁচ settings `interest_notify_text` ?: `interest_notify_default()`, {নাম}{শিশুর নাম}{কোর্স}{লিংক}{শেষ সময়})। POST `action=notify` (orders edit) → `notified_at`/`notified_by` (`db_has_column` গার্ড) → 302 `wa.me/...`; ফর্ম `target=_blank`। ফিল্টার `?notify=pending`। 🔴 বাল্ক নেই, মেসেঞ্জার নয়।
+- **📅 সাপ্তাহিক সারসংক্ষেপ (ঘ-১৪)** meta-knowledge.php `tab=week` (`?days=7|30`) — `mgr_week_window($db,$since,$until)` (প্রতি অংশ নিজের try-তে, না থাকলে null → "—"; রেজিস্ট্রেশন শুধু `type=course`; "ফেসবুক থেকে" = ref_source msg/cmt/ai/msg-age/fbpost/fb-*) · `mgr_week_summary()` (চলতি বনাম আগের সমান জানালা + `meta_open_counts()` + `mai_report()`-এর শীর্ষ ৫ unknown + `mgr_ref_report()`) · `mgr_week_text()` (কপি/wa.me শেয়ার, 🔴 নাম/ফোন নয়)। 🔴 নিছক পড়া, কোনো POST/লেখা নয়। নতুন ref চিহ্ন যোগ করলে "ফেসবুক থেকে"-র তালিকাতেও ভাবুন।
 - **✍️ পোস্টের খসড়া** meta-knowledge.php `tab=post`, `action=post-draft` (edit cap) → `mgr_post_drafts()` → নতুন শেয়ার্ড **`mai_simple_call()`** (meta-ai.php — নিজের system লেখা নিয়ে এক ডাক, খরচ/লগ meta_ai_log-এ, এজেন্টও এটাই ডাকে) · `mgr_post_input()` (🔴 শুধু পাবলিক তথ্য: কোর্স, `course_hide_terms` মেনে দাম, ফিচার, নাম ছাড়া রিভিউ) · `mgr_post_split()` (`===১===` চিহ্নে)। ফলাফল `$_SESSION['mk_post']`-এ, কপি-বোতাম। কিছুই ফেসবুকে পোস্ট হয় না।
 
 ## 🔒 গোপনীয়তা নীতি (`privacy.php`, ২০২৬-১১-১৭)

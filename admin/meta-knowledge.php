@@ -28,7 +28,7 @@ $db = get_db();
 $pageTitle = 'ফেসবুক উত্তর-ভান্ডার';
 $me = (string) ($_SESSION['admin_username'] ?? '');
 $ready = mkb_ready($db);
-$tab = in_array($_GET['tab'] ?? '', ['rules', 'kb', 'images', 'learn', 'ai', 'report', 'post'], true) ? $_GET['tab'] : 'rules';
+$tab = in_array($_GET['tab'] ?? '', ['rules', 'kb', 'images', 'learn', 'ai', 'week', 'report', 'post'], true) ? $_GET['tab'] : 'rules';
 $action = (string) ($_GET['action'] ?? '');
 
 function mk_back(string $tab, array $extra = []): string
@@ -437,6 +437,8 @@ if ($ready && $tab === 'report') {
     $report = mai_report($db, (int) ($_GET['days'] ?? 7));
     $refRep = mgr_ref_report($db, (int) ($_GET['days'] ?? 7) === 30 ? 30 : 7);
 }
+$week = null;
+if ($ready && $tab === 'week') { $week = mgr_week_summary($db, (int) ($_GET['days'] ?? 7)); }
 $postOut = $_SESSION['mk_post'] ?? null; unset($_SESSION['mk_post']);
 $ruleOld = $_SESSION['mk_rule_old'] ?? null; unset($_SESSION['mk_rule_old']);
 $qaOld = $_SESSION['mk_qa_old'] ?? null; unset($_SESSION['mk_qa_old']);
@@ -451,6 +453,7 @@ require __DIR__ . '/includes/layout-top.php';
 .mk-rep-box{display:flex;flex-direction:column;gap:.15rem;padding:.7rem .8rem;border-radius:.8rem;background:#F3F4F6;color:#374151;min-width:0}
 .mk-rep-box b{font-size:1.35rem;line-height:1.2}
 .mk-rep-box span{font-size:.8rem;line-height:1.45;overflow-wrap:anywhere}
+.mk-rep-box .mk-wk-d{font-size:.72rem;font-weight:600}
 .mk-rep-q{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;padding:.7rem 0;border-top:1px solid rgb(var(--c-border,229 231 235))}
 .mk-badge{display:inline-block;min-width:1.4rem;padding:0 .4rem;border-radius:999px;background:#EF4444;color:#fff;font-size:.72rem;line-height:1.4rem;text-align:center}
 .mk-card{background:#fff;border-radius:1rem;box-shadow:0 1px 3px rgba(0,0,0,.08);padding:1rem;min-width:0}
@@ -493,6 +496,7 @@ require __DIR__ . '/includes/layout-top.php';
     <a href="<?= e(mk_back('images')) ?>" class="mk-tab <?= $tab === 'images' ? 'on' : '' ?>">🖼️ ছবি <span class="text-xs" style="opacity:.75">(<?= count(mimg_all($db, false)) ?>)</span></a>
     <a href="<?= e(mk_back('learn')) ?>" class="mk-tab <?= $tab === 'learn' ? 'on' : '' ?>">💡 শেখার প্রস্তাব <?php if ($counts['learn']): ?><span class="mk-badge"><?= $counts['learn'] ?></span><?php endif; ?></a>
     <a href="<?= e(mk_back('ai')) ?>" class="mk-tab <?= $tab === 'ai' ? 'on' : '' ?>">🤖 AI <?= $aiReady && mai_has_key() ? '' : '<span class="text-xs" style="opacity:.75">(বন্ধ)</span>' ?></a>
+    <a href="<?= e(mk_back('week')) ?>" class="mk-tab <?= $tab === 'week' ? 'on' : '' ?>">📅 সাপ্তাহিক</a>
     <a href="<?= e(mk_back('report')) ?>" class="mk-tab <?= $tab === 'report' ? 'on' : '' ?>">📊 রিপোর্ট</a>
     <a href="<?= e(mk_back('post')) ?>" class="mk-tab <?= $tab === 'post' ? 'on' : '' ?>">✍️ পোস্টের খসড়া</a>
 </div>
@@ -998,6 +1002,93 @@ require __DIR__ . '/includes/layout-top.php';
     });
     var t = document.getElementById('mk-ai-test');
     if (t) { t.addEventListener('submit', function () { var b = t.querySelector('button[type=submit]'); setTimeout(function () { b.disabled = true; b.textContent = 'লিখছে…'; }, 0); }); }
+})();
+</script>
+
+<?php elseif ($ready && $tab === 'week' && $week): /* ── 📅 সাপ্তাহিক সারসংক্ষেপ (ঘ-১৪) — নিছক পড়া ── */
+    $wc = $week['cur']; $wp = $week['prev']; $wd = $week['days'];
+    $wkDelta = function ($a, $b, bool $lowerBetter = false) use ($wd): string {
+        if ($a === null || $b === null) { return ''; }
+        $d = $a - $b;
+        if (abs($d) < 0.0001) { return '<span class="mk-wk-d" style="color:#6B7280">আগের মতোই</span>'; }
+        $good = $lowerBetter ? $d < 0 : $d > 0;
+        $txt = is_float($a) ? number_format(abs($d), 2) : (string) abs($d);
+        return '<span class="mk-wk-d" style="color:' . ($good ? '#047857' : '#B91C1C') . '">' . ($d > 0 ? '▲ ' : '▼ ') . $txt . ' আগের ' . ($wd === 30 ? '30' : '7') . ' দিনের চেয়ে</span>';
+    };
+    $wkN = fn($v) => $v === null ? '—' : (string) $v;
+    $wkText = mgr_week_text($week, (string) (get_setting('site_name') ?: 'EduCenter'));
+?>
+<div class="grid gap-4" style="max-width:900px">
+    <div class="mk-row">
+        <?php foreach ([7 => 'শেষ ৭ দিন', 30 => 'শেষ ৩০ দিন'] as $d => $lb): ?>
+            <a href="<?= e(mk_back('week', ['days' => $d])) ?>" class="mk-btn <?= $wd === $d ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700' ?>"><?= $lb ?></a>
+        <?php endforeach; ?>
+    </div>
+    <div class="mk-card">
+        <p class="font-bold text-gray-800 mb-1">📅 সারসংক্ষেপ <span class="text-sm font-normal text-gray-500">(<?= e($week['from']) ?> – <?= e($week['to']) ?>)</span></p>
+        <p class="mk-hint mb-2">পাশের ছোট লেখায় আগের একই সময়ের সাথে তুলনা। এই পাতা কিছুই বদলায় না — নিছক হিসাব।</p>
+        <div class="mk-rep-grid">
+            <a href="meta-inbox.php?tab=messages" class="mk-rep-box"><b><?= $wkN($wc['msgs_in']) ?></b><span>মেসেজ এসেছে (<?= $wkN($wc['people']) ?> জন)</span><?= $wkDelta($wc['msgs_in'], $wp['msgs_in']) ?></a>
+            <a href="meta-inbox.php?tab=comments&amp;st=all" class="mk-rep-box"><b><?= $wkN($wc['comments']) ?></b><span>কমেন্ট এসেছে</span><?= $wkDelta($wc['comments'], $wp['comments']) ?></a>
+            <div class="mk-rep-box"><b><?= $wkN($wc['rule_auto']) ?></b><span>নিয়মে নিজে উত্তর গেছে</span><?= $wkDelta($wc['rule_auto'], $wp['rule_auto']) ?></div>
+            <div class="mk-rep-box"><b><?= $wkN($wc['ai_sent']) ?></b><span>AI নিজে উত্তর দিয়েছে</span><?= $wkDelta($wc['ai_sent'], $wp['ai_sent']) ?></div>
+            <a href="meta-inbox.php?tab=messages" class="mk-rep-box" style="<?= ($week['open']['contacts'] + $week['open']['comments']) ? 'background:#FEF3C7;color:#92400E' : '' ?>"><b><?= (int) $week['open']['contacts'] ?> · <?= (int) $week['open']['comments'] ?></b><span>এখন উত্তরের অপেক্ষায় (মেসেজ · কমেন্ট)</span></a>
+            <a href="registrations.php?type=course" class="mk-rep-box"><b><?= $wkN($wc['regs']) ?></b><span>নতুন রেজিস্ট্রেশন (কনফার্ম <?= $wkN($wc['confirmed']) ?>)</span><?= $wkDelta($wc['regs'], $wp['regs']) ?></a>
+            <?php if ($wc['from_fb'] !== null): ?>
+            <div class="mk-rep-box"><b><?= (int) $wc['from_fb'] ?></b><span>এর মধ্যে ফেসবুকের লিংক থেকে</span><?= $wkDelta($wc['from_fb'], $wp['from_fb']) ?></div>
+            <?php endif; ?>
+            <?php if ($wc['ai_cost'] !== null): ?>
+            <div class="mk-rep-box"><b>$<?= number_format((float) $wc['ai_cost'], 2) ?></b><span>AI খরচ (≈৳<?= number_format((float) $wc['ai_cost'] * MAI_BDT_PER_USD, 0) ?>)</span><?= $wkDelta($wc['ai_cost'], $wp['ai_cost'], true) ?></div>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <div class="mk-card">
+        <p class="font-bold text-gray-800 mb-1">❓ AI যে প্রশ্নগুলো পারেনি (শীর্ষ ৫)</p>
+        <?php if (!$week['unknown']): ?>
+            <p class="text-sm text-green-700 font-semibold">✅ এই সময়ে এমন কোনো প্রশ্ন নেই<?= function_exists('mai_ready') && mai_ready($db) ? '' : ' (AI-র অংশ চালু হয়নি)' ?>।</p>
+        <?php endif; ?>
+        <?php foreach ($week['unknown'] as $u): ?>
+            <div class="mk-rep-q">
+                <div style="flex:1;min-width:0">
+                    <p class="text-gray-800" style="overflow-wrap:anywhere"><?= e(meta_snippet($u['q'], 200)) ?></p>
+                    <p class="text-xs text-gray-500 mt-1"><?= $u['channel'] === 'comment' ? '🗨️ কমেন্ট' : '💬 মেসেজ' ?> · <?= (int) $u['n'] ?> বার</p>
+                </div>
+                <a href="<?= e(mk_back('kb', ['kind' => 'qa', 'ask' => mb_substr($u['q'], 0, 1500)]) . '#mk-form') ?>" class="mk-btn bg-indigo-600 text-white" style="flex-shrink:0">➕ উত্তর শিখিয়ে দিন</a>
+            </div>
+        <?php endforeach; ?>
+    </div>
+
+    <?php if ($week['refs']): ?>
+    <div class="mk-card">
+        <p class="font-bold text-gray-800 mb-2">🔗 কোথা থেকে ভর্তি এলো</p>
+        <?php foreach ($week['refs'] as $rr): ?>
+            <p class="text-sm text-gray-700" style="overflow-wrap:anywhere">• <?= e($rr['label']) ?> — <b><?= (int) $rr['regs'] ?></b> রেজিস্ট্রেশন (কনফার্ম <?= (int) $rr['confirmed'] ?>)</p>
+        <?php endforeach; ?>
+        <p class="mk-hint mt-2">পুরো তালিকা <a href="<?= e(mk_back('report', ['days' => $wd]) . '#mk-refrep') ?>" class="text-indigo-600 font-semibold">📊 রিপোর্ট</a> ট্যাবে।</p>
+    </div>
+    <?php endif; ?>
+
+    <div class="mk-card" id="mk-wktext">
+        <p class="font-bold text-gray-800 mb-1">📋 লেখা হিসেবে</p>
+        <p class="mk-hint mb-2">কপি করে নিজের বা টিমের WhatsApp-এ রাখতে পারেন। এতে কারও নাম বা ফোন নম্বর নেই — শুধু সংখ্যা আর AI-র না-জানা প্রশ্ন (প্রশ্নের লেখায় কেউ নিজে নাম লিখে থাকলে সেটা থাকতে পারে, পাঠানোর আগে একবার দেখে নিন)।</p>
+        <textarea readonly rows="9" class="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm" style="font-size:16px;min-width:0" data-wk-text><?= e($wkText) ?></textarea>
+        <div class="mk-row mt-2">
+            <button type="button" class="mk-btn bg-indigo-600 text-white" data-wk-copy>📋 কপি করুন</button>
+            <a href="<?= e('https://wa.me/?text=' . rawurlencode($wkText)) ?>" target="_blank" rel="noopener" class="mk-btn bg-green-600 text-white">💬 WhatsApp-এ শেয়ার</a>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    var b = document.querySelector('[data-wk-copy]'), t = document.querySelector('[data-wk-text]');
+    if (!b || !t) return;
+    b.addEventListener('click', function () {
+        var done = function () { b.textContent = '✅ কপি হয়েছে'; setTimeout(function () { b.textContent = '📋 কপি করুন'; }, 2000); };
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(t.value).then(done, function () { t.select(); try { document.execCommand('copy'); done(); } catch (e) {} });
+        } else { t.select(); try { document.execCommand('copy'); done(); } catch (e) {} }
+    });
 })();
 </script>
 

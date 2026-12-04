@@ -457,3 +457,89 @@ function mgr_post_drafts(PDO $db, int $batchId): array
     if (!$r['ok']) { return ['ok' => false, 'drafts' => [], 'error' => $r['error'], 'cost' => (float) $r['cost']]; }
     return ['ok' => true, 'drafts' => mgr_post_split($r['text']), 'error' => '', 'cost' => (float) $r['cost']];
 }
+
+/* ───────────────────────── ১৪) সাপ্তাহিক সারসংক্ষেপ ───────────────────────── */
+
+/**
+ * এক সময়-জানালার সংখ্যাগুলো [$since, $until)। 🔴 নিছক পড়া — কিছুই লেখে না, নতুন কিছু জমা হয় না।
+ * প্রতিটা অংশ নিজের try-তে: টেবিল না থাকলে ঐ সংখ্যা null (পাতায় "—"), বাকিটা চলে।
+ */
+function mgr_week_window(PDO $db, string $since, string $until): array
+{
+    $w = ['msgs_in' => null, 'people' => null, 'comments' => null, 'rule_auto' => null,
+          'ai_sent' => null, 'ai_cost' => null, 'regs' => null, 'confirmed' => null, 'from_fb' => null];
+    $one = function (string $sql, array $p) use ($db) {
+        $st = $db->prepare($sql);
+        $st->execute($p);
+        return $st->fetch(PDO::FETCH_NUM);
+    };
+    try {
+        $r = $one("SELECT COUNT(*), COUNT(DISTINCT contact_id) FROM meta_messages WHERE direction = 'in' AND sent_at >= :s AND sent_at < :u", ['s' => $since, 'u' => $until]);
+        $w['msgs_in'] = (int) $r[0]; $w['people'] = (int) $r[1];
+        $r = $one('SELECT COUNT(*) FROM meta_comments WHERE is_page = 0 AND commented_at >= :s AND commented_at < :u', ['s' => $since, 'u' => $until]);
+        $w['comments'] = (int) $r[0];
+    } catch (Throwable $e) {}
+    try {
+        $r = $one('SELECT COUNT(*) FROM meta_auto_log WHERE ok = 1 AND rule_id IS NOT NULL AND sent_at >= :s AND sent_at < :u', ['s' => $since, 'u' => $until]);
+        $w['rule_auto'] = (int) $r[0];
+    } catch (Throwable $e) {}
+    try {
+        $r = $one("SELECT (SELECT COUNT(*) FROM meta_messages WHERE source = 'ai' AND sent_at >= :s1 AND sent_at < :u1)
+                        + (SELECT COUNT(*) FROM meta_comments WHERE source = 'ai' AND commented_at >= :s2 AND commented_at < :u2)",
+                  ['s1' => $since, 'u1' => $until, 's2' => $since, 'u2' => $until]);
+        $w['ai_sent'] = (int) $r[0];
+        $r = $one('SELECT COALESCE(SUM(cost_usd), 0) FROM meta_ai_log WHERE created_at >= :s AND created_at < :u', ['s' => $since, 'u' => $until]);
+        $w['ai_cost'] = (float) $r[0];
+    } catch (Throwable $e) {}
+    try {
+        $r = $one("SELECT COUNT(*), SUM(CASE WHEN status IN ('confirmed','shipped','delivered') THEN 1 ELSE 0 END)
+                   FROM registrations WHERE type = 'course' AND created_at >= :s AND created_at < :u", ['s' => $since, 'u' => $until]);
+        $w['regs'] = (int) $r[0]; $w['confirmed'] = (int) $r[1];
+    } catch (Throwable $e) {}
+    if (function_exists('ref_ready') && ref_ready($db)) {
+        try {
+            // ফেসবুক থেকে আসা চিহ্ন: মেসেঞ্জার · কমেন্ট · পোস্ট · AI · বয়সের বোতাম
+            $r = $one("SELECT COUNT(*) FROM registrations WHERE type = 'course' AND created_at >= :s AND created_at < :u
+                       AND (ref_source IN ('msg','cmt','ai','msg-age','fbpost') OR ref_source LIKE 'fb-%')", ['s' => $since, 'u' => $until]);
+            $w['from_fb'] = (int) $r[0];
+        } catch (Throwable $e) {}
+    }
+    return $w;
+}
+
+/** এই সপ্তাহ বনাম আগের সপ্তাহ + এখন কী বাকি + AI যা পারেনি (শীর্ষ ৫) + কোন লিংক থেকে ভর্তি */
+function mgr_week_summary(PDO $db, int $days = 7): array
+{
+    $days = $days === 30 ? 30 : 7;
+    $now = time();
+    $cur = mgr_week_window($db, date('Y-m-d H:i:s', $now - $days * 86400), date('Y-m-d H:i:s', $now + 60));
+    $prev = mgr_week_window($db, date('Y-m-d H:i:s', $now - 2 * $days * 86400), date('Y-m-d H:i:s', $now - $days * 86400));
+    $open = meta_open_counts($db);
+    $unknown = [];
+    if (function_exists('mai_report') && function_exists('mai_ready') && mai_ready($db)) {
+        $unknown = array_slice(mai_report($db, $days)['unknown'] ?? [], 0, 5);
+    }
+    $refs = array_slice(array_values(array_filter(mgr_ref_report($db, $days), fn($r) => $r['regs'] > 0)), 0, 5);
+    return ['days' => $days, 'cur' => $cur, 'prev' => $prev, 'open' => $open, 'unknown' => $unknown, 'refs' => $refs,
+            'from' => date('d M', $now - $days * 86400), 'to' => date('d M', $now)];
+}
+
+/** সারসংক্ষেপের লেখা (কপি/WhatsApp-এ শেয়ারের জন্য) — 🔴 কারও নাম/ফোন নেই, শুধু সংখ্যা ও AI-র না-জানা প্রশ্ন */
+function mgr_week_text(array $s, string $site): string
+{
+    $c = $s['cur'];
+    $n = fn($v) => $v === null ? '—' : (string) $v;
+    $L = [];
+    $L[] = '📅 ' . $site . ' — সারসংক্ষেপ (' . $s['from'] . ' – ' . $s['to'] . ')';
+    $L[] = '💬 মেসেজ: ' . $n($c['msgs_in']) . ' (' . $n($c['people']) . ' জন) · 🗨️ কমেন্ট: ' . $n($c['comments']);
+    $L[] = '⚡ নিয়মে উত্তর: ' . $n($c['rule_auto']) . ' · 🤖 AI-র উত্তর: ' . $n($c['ai_sent']);
+    $L[] = '⏳ এখন উত্তরের অপেক্ষায়: ' . (int) $s['open']['contacts'] . ' জন মেসেজে, ' . (int) $s['open']['comments'] . 'টি কমেন্ট';
+    $L[] = '🎓 নতুন রেজিস্ট্রেশন: ' . $n($c['regs']) . ' (কনফার্ম ' . $n($c['confirmed']) . ')'
+         . ($c['from_fb'] !== null ? ' · ফেসবুক থেকে ' . $c['from_fb'] : '');
+    if ($c['ai_cost'] !== null) { $L[] = '💵 AI খরচ: $' . number_format($c['ai_cost'], 2); }
+    if ($s['unknown']) {
+        $L[] = '❓ AI যা জানত না:';
+        foreach ($s['unknown'] as $i => $u) { $L[] = ($i + 1) . '. ' . meta_snippet((string) $u['q'], 90) . ' (' . (int) $u['n'] . ' বার)'; }
+    }
+    return implode("\n", $L);
+}
