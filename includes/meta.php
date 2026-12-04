@@ -100,6 +100,23 @@ function meta_window_open(?string $lastInAt, ?int $now = null): bool
     return $t !== false && (($now ?? time()) - $t) < META_REPLY_WINDOW_HOURS * 3600;
 }
 
+/**
+ * 🔴 ২৪ ঘণ্টার জানালা — সবসময় ডাটাবেস থেকে তাজা পড়া (META-GROWTH ঙ)।
+ * কলারের দেওয়া $contact['last_in_at']-এ ভরসা করা হয় না: বাসি/হাতে বানানো অ্যারে দিয়ে
+ * যেন কখনো ২৪ ঘণ্টা পেরোনো কাউকে মেসেঞ্জারে কিছু না যায়। সারি না পেলে = বন্ধ।
+ */
+function meta_contact_window_open(PDO $db, array $contact, ?int $now = null): bool
+{
+    $psid = (string) ($contact['psid'] ?? '');
+    if ($psid === '') { return false; }
+    try {
+        $st = $db->prepare('SELECT last_in_at FROM meta_contacts WHERE psid = :p LIMIT 1');
+        $st->execute(['p' => $psid]);
+        $row = $st->fetch();
+    } catch (Throwable $e) { return false; }
+    return $row ? meta_window_open($row['last_in_at'] ?? null, $now) : false;
+}
+
 /* ───────────────────────── সেটিংস ───────────────────────── */
 
 function meta_cfg(): array
@@ -381,7 +398,7 @@ function meta_send_message(PDO $db, array $contact, string $text, string $by, st
     if ($text === '' && $quick) { $text = mgr_age_question(); }
     if ($text === '') { return ['ok' => false, 'error' => 'উত্তর লেখা খালি।']; }
     if (mb_strlen($text) > 2000) { return ['ok' => false, 'error' => 'উত্তর ২০০০ অক্ষরের বেশি হতে পারবে না।']; }
-    if (!meta_window_open($contact['last_in_at'] ?? null)) {
+    if (!meta_contact_window_open($db, $contact)) {
         return ['ok' => false, 'error' => 'অভিভাবকের শেষ মেসেজের পর ২৪ ঘণ্টা পেরিয়ে গেছে — মেটার নিয়মে এখন আর উত্তর পাঠানো যায় না। তিনি আবার মেসেজ দিলে উত্তর দিতে পারবেন।'];
     }
     $c = meta_cfg();
@@ -408,7 +425,7 @@ function meta_send_message(PDO $db, array $contact, string $text, string $by, st
 function meta_send_image(PDO $db, array $contact, string $url, string $by, string $source = 'admin'): array
 {
     if ($url === '') { return ['ok' => false, 'error' => 'ছবির ঠিকানা খালি।']; }
-    if (!meta_window_open($contact['last_in_at'] ?? null)) {
+    if (!meta_contact_window_open($db, $contact)) {
         return ['ok' => false, 'error' => 'অভিভাবকের শেষ মেসেজের পর ২৪ ঘণ্টা পেরিয়ে গেছে — মেটার নিয়মে এখন আর ছবি পাঠানো যায় না।'];
     }
     $c = meta_cfg();
@@ -497,6 +514,22 @@ function meta_private_reply_block(array $comment, ?int $now = null): string
     return '';
 }
 
+/** ডাটাবেসে কমেন্টের তাজা সারি (id, নাহলে comment_id দিয়ে) — না পেলে null */
+function meta_private_reply_fresh(PDO $db, array $comment): ?array
+{
+    try {
+        if (!empty($comment['id'])) {
+            $st = $db->prepare('SELECT * FROM meta_comments WHERE id = :id LIMIT 1');
+            $st->execute(['id' => (int) $comment['id']]);
+        } elseif (!empty($comment['comment_id'])) {
+            $st = $db->prepare('SELECT * FROM meta_comments WHERE comment_id = :c LIMIT 1');
+            $st->execute(['c' => (string) $comment['comment_id']]);
+        } else { return null; }
+        $row = $st->fetch();
+        return $row ?: null;
+    } catch (Throwable $e) { return null; }
+}
+
 /**
  * কমেন্টকারীর মেসেঞ্জার-ইনবক্সে একটা মেসেজ (Private Reply)। শুধু লেখা।
  * পাঠানো মেসেজটা ঐ মানুষের কথোপকথনে জমা হয় — তিনি উত্তর দিলে "মেসেজ" ট্যাবে সেখানেই আসবে।
@@ -507,15 +540,32 @@ function meta_private_reply(PDO $db, array $comment, string $text, string $by, s
     $text = trim($text);
     if ($text === '') { return ['ok' => false, 'error' => 'ইনবক্সের মেসেজ খালি।']; }
     if (mb_strlen($text) > 2000) { return ['ok' => false, 'error' => 'ইনবক্সের মেসেজ ২০০০ অক্ষরের বেশি হতে পারবে না।']; }
+    // 🔴 "একবারই" মনে রাখার ঘর না থাকলে পাঠানোই হয় না — নাহলে নিয়মটা ভাঙার পথ খোলা থাকত
+    if (!meta_private_ready($db)) {
+        return ['ok' => false, 'error' => 'ইনবক্সে পাঠানো যায়নি — আগে database/migrate-meta-private-reply.sql চালাতে হবে (সেটিংস → সিস্টেম চেক)।'];
+    }
+    // 🔴 কলারের অ্যারে নয়, ডাটাবেসের তাজা সারি দিয়ে ৭ দিন/একবার যাচাই
+    $fresh = meta_private_reply_fresh($db, $comment);
+    if (!$fresh) { return ['ok' => false, 'error' => 'ইনবক্সে পাঠানো যায়নি — কমেন্টটা পাওয়া যায়নি।']; }
+    $comment = $fresh + $comment;
     $block = meta_private_reply_block($comment);
     if ($block !== '') { return ['ok' => false, 'error' => 'ইনবক্সে পাঠানো যায়নি — ' . $block . '।']; }
+    $now = date('Y-m-d H:i:s');
+    // 🔴 আগে "দখল" — একসাথে দুটো চাপ/ওয়েবহুক এলে শুধু একটাই এই সারি পায় (একবারের নিয়ম race-প্রুফ)
+    $claim = $db->prepare('UPDATE meta_comments SET private_reply_at = :at, private_reply_by = :b WHERE id = :id AND private_reply_at IS NULL');
+    $claim->execute(['at' => $now, 'b' => $by, 'id' => (int) $comment['id']]);
+    if ($claim->rowCount() < 1) { return ['ok' => false, 'error' => 'ইনবক্সে পাঠানো যায়নি — আগেই ইনবক্সে পাঠানো হয়েছে।']; }
     $c = meta_cfg();
     $r = meta_graph('POST', $c['page_id'] . '/messages', [], [
         'recipient' => ['comment_id' => (string) $comment['comment_id']],
         'message'   => ['text' => $text],
     ]);
-    if (!$r['ok']) { return ['ok' => false, 'error' => 'ফেসবুক ইনবক্সে পাঠাতে দেয়নি: ' . $r['error']]; }
-    $now = date('Y-m-d H:i:s');
+    if (!$r['ok']) {
+        // পাঠানো যায়নি — দখল ফিরিয়ে দেওয়া, যাতে আবার চেষ্টা করা যায়
+        $db->prepare('UPDATE meta_comments SET private_reply_at = NULL, private_reply_by = NULL WHERE id = :id AND private_reply_at = :at')
+           ->execute(['id' => (int) $comment['id'], 'at' => $now]);
+        return ['ok' => false, 'error' => 'ফেসবুক ইনবক্সে পাঠাতে দেয়নি: ' . $r['error']];
+    }
     $psid = (string) ($r['data']['recipient_id'] ?? '');
     $mid = (string) ($r['data']['message_id'] ?? '');
     if ($psid !== '') {

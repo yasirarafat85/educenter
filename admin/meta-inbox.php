@@ -931,7 +931,7 @@ require __DIR__ . '/includes/layout-top.php';
         unset($_SESSION['mi_cdraft'][(int) $cm['id']]);
         $pmdraft = (string) ($_SESSION['mi_pmdraft'][(int) $cm['id']] ?? '');
         unset($_SESSION['mi_pmdraft'][(int) $cm['id']]);
-        $pmBlock = meta_private_reply_block($cm);
+        $pmBlock = meta_private_ready($db) ? meta_private_reply_block($cm) : 'আগে database/migrate-meta-private-reply.sql চালাতে হবে (সিস্টেম চেক দেখুন)';
         $fbLink = $post && $post['permalink'] ? $post['permalink'] : '';
     ?>
         <div class="mi-card" id="cm-<?= (int) $cm['id'] ?>">
@@ -1088,6 +1088,16 @@ require __DIR__ . '/includes/layout-top.php';
             <?php else: ?>
                 <p class="text-sm text-gray-500">চাবি বসানো/বদলানো শুধু মূল অ্যাডমিন পারেন।</p>
             <?php endif; ?>
+        </div>
+
+        <div class="mi-card" id="mi-fbrules">
+            <h3 class="font-bold text-gray-800 mb-2">🛡️ ফেসবুকের নিয়ম — কোডেই আটকানো</h3>
+            <ul class="text-sm text-gray-700" style="line-height:1.8;padding-left:1.1rem;list-style:disc">
+                <li><b><?= META_REPLY_WINDOW_HOURS ?> ঘণ্টার জানালা</b> — অভিভাবকের শেষ মেসেজের <?= META_REPLY_WINDOW_HOURS ?> ঘণ্টা পর মেসেঞ্জারে কিছুই যায় না (আপনার উত্তর, নিয়ম, AI, বয়সের বোতাম — কোনোটাই নয়)। সময়টা প্রতিবার ডাটাবেস থেকে নতুন করে দেখা হয়।</li>
+                <li><b>পুরনো যোগাযোগে খবর = WhatsApp</b> — নতুন ব্যাচের খবর "আগ্রহ তালিকা" থেকে WhatsApp-এ যায়; মেসেঞ্জারে একসাথে অনেককে পাঠানোর কোনো বোতাম ইচ্ছাকৃতভাবে নেই।</li>
+                <li><b>কমেন্টকারীর ইনবক্সে মেসেজ</b> — কমেন্টের <?= META_PRIVATE_REPLY_DAYS ?> দিনের মধ্যে, প্রতি কমেন্টে একবারই (একসাথে দুইবার চাপলেও একটাই যায়)।</li>
+            </ul>
+            <p class="text-xs text-gray-500 mt-2">কেউ সময় পেরোনোর পর আবার মেসেজ দিলে জানালা নতুন করে খোলে। ৭ দিন পর্যন্ত মানুষের উত্তরের (HUMAN_AGENT) জন্য ফেসবুকের আলাদা অনুমতি লাগে — এখনো নেই।</p>
         </div>
 
         <div class="mi-card">
