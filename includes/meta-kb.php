@@ -280,10 +280,10 @@ function mkb_courses_text(PDO $db): string
     return $txt;
 }
 
-function mkb_vars(PDO $db, ?string $name = null, ?array $batch = null): array
+function mkb_vars(PDO $db, ?string $name = null, ?array $batch = null, string $ref = ''): array
 {
     $wa = normalize_bd_whatsapp(get_setting('contact_whatsapp'));
-    return meta_course_vars($batch) + [
+    return meta_course_vars($batch, $ref) + [
         'name'     => trim((string) $name),
         'courses'  => mkb_courses_text($db),
         'site'     => rtrim(SITE_URL, '/'),
@@ -301,7 +301,7 @@ function mkb_suggest(PDO $db, string $text, string $channel, ?string $name = nul
 {
     if (!mkb_ready($db) || trim($text) === '') { return []; }
     $out = [];
-    $vars = mkb_vars($db, $name, $batch);
+    $vars = mkb_vars($db, $name, $batch, $channel === 'comment' ? 'cmt' : 'msg'); // 🔗 গ-১১
     $rule = mkb_rule_pick(mkb_rules($db), $text, $channel);
     if ($rule) {
         $img = mkb_rule_image($db, $rule);
@@ -421,7 +421,7 @@ function mkb_auto_respond(PDO $db, array $items): int
                 $st->execute(['p' => (string) $it['psid']]);
                 $contact = $st->fetch();
                 if (!$contact || !mkb_auto_message_allowed($db, (int) $contact['id'], (string) $contact['psid'], (int) $rule['id'])) { continue; }
-                $reply = mkb_fill((string) $rule['reply'], mkb_vars($db, $contact['name'] ?? null));
+                $reply = mkb_fill((string) $rule['reply'], mkb_vars($db, $contact['name'] ?? null, null, 'msg'));
                 $img = mkb_rule_image($db, $rule);
                 $r = meta_send_reply($db, $contact, $reply, $img ? mimg_url((string) $img['file_path']) : '', '🤖 অটো', 'auto');
                 // লেখা চলে গেলে সফল ধরা হয় (ছবি না গেলেও) — নাহলে একই উত্তর আবার যেত
@@ -439,7 +439,7 @@ function mkb_auto_respond(PDO $db, array $items): int
                 $st->execute(['c' => $cid]);
                 $cm = $st->fetch();
                 if (!$cm || mkb_comment_cap_reached($db)) { continue; }
-                $vars = mkb_vars($db, $cm['from_name'] ?? null, meta_post_batch($db, (string) ($cm['post_id'] ?? '')));
+                $vars = mkb_vars($db, $cm['from_name'] ?? null, meta_post_batch($db, (string) ($cm['post_id'] ?? '')), ref_fb_post((string) ($cm['post_id'] ?? '')));
                 $reply = mkb_fill((string) $rule['reply'], $vars);
                 $img = mkb_rule_image($db, $rule);
                 // 📩 "কমেন্ট করুন, ইনবক্সে বিস্তারিত" — নিয়মে ইনবক্সের লেখা থাকলে আগে ইনবক্সে, তারপর কমেন্টে ছোট লেখা।

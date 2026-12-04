@@ -17,6 +17,7 @@ $activeFilters = array_filter([
     'item'   => trim($_GET['item'] ?? ''),
     'reason' => trim($_GET['reason'] ?? ''),
     'when'   => trim($_GET['when'] ?? ''),
+    'notify' => ($_GET['notify'] ?? '') === 'pending' ? 'pending' : '',
 ], fn($v) => $v !== '');
 
 function ci_url(array $overrides = []): string
@@ -33,6 +34,41 @@ function ci_safe_return(): string
     return (is_string($r) && str_starts_with($r, 'course-interests.php')) ? $r : 'course-interests.php';
 }
 
+/**
+ * আগ্রহের কোর্সে এখন ভর্তি-চলা ব্যাচ — একই ব্যাচ খোলা থাকলে সেটা, নাহলে একই কোর্সের অন্য খোলা ব্যাচ
+ * (ব্যাচ মুছে গেলে কোর্সের নাম মিলিয়ে)। 🔴 খোলা কিনা course_reg_open() দিয়ে (ডেডলাইন সহ)। না থাকলে null।
+ */
+function ci_open_batch(PDO $db, array $ir): ?array
+{
+    static $rows = null;
+    if ($rows === null) {
+        try {
+            $rows = $db->query('SELECT cb.*, c.title FROM course_batches cb JOIN courses c ON c.id = cb.course_id
+                                WHERE cb.is_active = 1 ORDER BY cb.sort_order ASC, cb.id ASC')->fetchAll();
+        } catch (Throwable $e) { $rows = []; }
+    }
+    $courseId = 0;
+    foreach ($rows as $r) { if ((int) $r['id'] === (int) ($ir['batch_id'] ?? 0)) { $courseId = (int) $r['course_id']; if (course_reg_open($r)) { return $r; } } }
+    foreach ($rows as $r) {
+        $same = $courseId ? (int) $r['course_id'] === $courseId : trim((string) $r['title']) === trim((string) ($ir['item_title'] ?? ''));
+        if ($same && course_reg_open($r)) { return $r; }
+    }
+    return null;
+}
+
+/** WhatsApp বার্তা (ছাঁচ সেটিংসে — interest_notify_text) */
+function ci_notify_text(array $ir, array $open): string
+{
+    $ts = course_deadline_ts($open['registration_deadline'] ?? null);
+    return interest_notify_message([
+        'name'     => (string) ($ir['facebook_name'] ?? ''),
+        'child'    => (string) ($ir['child_name'] ?? ''),
+        'course'   => (string) $open['title'],
+        'link'     => ref_url(rtrim(SITE_URL, '/') . '/course-register?course_id=' . (int) $open['id'], 'wa-int'),
+        'deadline' => $ts ? course_deadline_display($ts) : '',
+    ]);
+}
+
 // ---------------- POST: স্ট্যাটাস টগল ----------------
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['action'] ?? '') === 'mark') {
     if (!csrf_verify()) {
@@ -44,6 +80,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['action'] ?? '') === 'mark')
     $db->prepare('UPDATE course_interests SET status = :s WHERE id = :id')->execute(['s' => $newStatus, 'id' => $id]);
     set_flash('success', $newStatus === 'contacted' ? 'যোগাযোগ হয়েছে হিসেবে মার্ক করা হলো।' : 'আবার "নতুন" হিসেবে মার্ক করা হলো।');
     redirect(ci_safe_return());
+}
+
+// ---------------- POST: 💬 WhatsApp-এ জানান (META-GROWTH গ-৯) ----------------
+// 🔴 নিজে কিছু পাঠায় না — চিহ্ন বসিয়ে WhatsApp খোলে, অ্যাডমিন নিজে "Send" চাপেন। এক ক্লিকে সবাইকে নয়।
+// 🔴 মেসেঞ্জার নয় (২৪ ঘণ্টা পেরোনো কাউকে মেসেঞ্জারে প্রচার নিষেধ)। কেন্দ্রীয় গার্ড: orders edit cap।
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['action'] ?? '') === 'notify') {
+    if (!csrf_verify()) {
+        set_flash('error', 'ফর্ম টোকেন মিলছে না।');
+        redirect('course-interests.php');
+    }
+    $st = $db->prepare('SELECT * FROM course_interests WHERE id = :id');
+    $st->execute(['id' => (int) ($_POST['id'] ?? 0)]);
+    $ir = $st->fetch();
+    $open = $ir ? ci_open_batch($db, $ir) : null;
+    $wa = $ir ? normalize_bd_whatsapp((string) $ir['contact_phone']) : '';
+    if (!$ir || !$open || $wa === '') {
+        set_flash('error', !$ir ? 'এন্ট্রিটা পাওয়া যায়নি।' : (!$open ? 'এই কোর্সে এখন ভর্তি চলছে না — ভর্তি খুললে তবেই জানানো যাবে।' : 'মোবাইল নম্বরটা সঠিক নয় — WhatsApp খোলা যাবে না।'));
+        redirect(ci_safe_return());
+    }
+    if (db_has_column($db, 'course_interests', 'notified_at')) {
+        $db->prepare('UPDATE course_interests SET notified_at = :t, notified_by = :b WHERE id = :id')
+           ->execute(['t' => date('Y-m-d H:i:s'), 'b' => mb_substr((string) ($_SESSION['admin_username'] ?? ''), 0, 60), 'id' => (int) $ir['id']]);
+    }
+    header('Location: https://wa.me/' . $wa . '?text=' . rawurlencode(ci_notify_text($ir, $open)));
+    exit;
 }
 
 // ---------------- POST: ডিলিট ----------------
@@ -101,6 +162,8 @@ if ($hasNewCols && !empty($activeFilters['when']) && isset(interest_timeframes()
     $where[] = 'start_when = :when';
     $params['when'] = $activeFilters['when'];
 }
+$hasNotify = db_has_column($db, 'course_interests', 'notified_at');
+if ($hasNotify && !empty($activeFilters['notify'])) { $where[] = 'notified_at IS NULL'; }
 $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
 $stmt = $db->prepare("SELECT * FROM course_interests $whereSql ORDER BY created_at DESC");
 $stmt->execute($params);
@@ -145,6 +208,9 @@ require __DIR__ . '/includes/layout-top.php';
         ?>
             <a href="<?= e(ci_url(['status' => $sv ?: null])) ?>" class="px-4 py-2 rounded-full text-sm font-semibold <?= $on ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200' ?>"><?= e($sl) ?></a>
         <?php endforeach; ?>
+        <?php if ($hasNotify): $nOn = !empty($activeFilters['notify']); ?>
+            <a href="<?= e(ci_url(['notify' => $nOn ? null : 'pending'])) ?>" class="px-4 py-2 rounded-full text-sm font-semibold <?= $nOn ? 'bg-green-600 text-white' : 'bg-green-50 text-green-700 hover:bg-green-100' ?>" title="যাঁদের এখনো WhatsApp-এ জানানো হয়নি">📣 জানানো বাকি</a>
+        <?php endif; ?>
     </div>
     <div class="ml-auto flex flex-wrap gap-2">
         <select name="item" onchange="document.getElementById('ciFilterForm').submit()" class="border rounded-xl px-3 py-2 text-sm">
@@ -169,6 +235,7 @@ require __DIR__ . '/includes/layout-top.php';
         <?php endif; ?>
     </div>
     <?php if (!empty($activeFilters['status'])): ?><input type="hidden" name="status" value="<?= e($activeFilters['status']) ?>"><?php endif; ?>
+    <?php if (!empty($activeFilters['notify'])): ?><input type="hidden" name="notify" value="pending"><?php endif; ?>
     <?php if (!empty($activeFilters)): ?>
         <a href="course-interests.php" class="text-sm font-semibold text-gray-500 hover:text-gray-700">✕ ফিল্টার মুছুন</a>
     <?php endif; ?>
@@ -243,7 +310,23 @@ require __DIR__ . '/includes/layout-top.php';
                         <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-green-100 text-green-700">যোগাযোগ হয়েছে</span>
                     <?php endif; ?>
                 </td>
-                <td class="py-2.5 px-4 space-x-2 whitespace-nowrap">
+                <td class="py-2.5 px-4"><div class="ci-acts">
+                    <?php $ciOpen = ci_open_batch($db, $r); $ciWa = normalize_bd_whatsapp((string) $r['contact_phone']); ?>
+                    <div class="ci-notify">
+                    <?php if (!empty($r['notified_at'])): ?>
+                        <span class="text-xs font-semibold text-green-700" title="<?= e('WhatsApp খোলা হয়েছিল' . (!empty($r['notified_by']) ? ' — ' . $r['notified_by'] : '')) ?>">✓ জানানো হয়েছে <?= e(date('d M', strtotime((string) $r['notified_at']))) ?></span>
+                    <?php endif; ?>
+                    <?php if ($ciOpen && $ciWa !== ''): ?>
+                        <form method="post" action="course-interests.php?action=notify" class="inline" target="_blank" onsubmit="setTimeout(function(){location.reload();},1500);">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="id" value="<?= (int) $r['id'] ?>">
+                            <input type="hidden" name="return" value="<?= e($curReturn) ?>">
+                            <button type="submit" class="ci-wa"><?= !empty($r['notified_at']) ? '💬 আবার' : '💬 WhatsApp-এ জানান' ?></button>
+                        </form>
+                    <?php elseif (!$ciOpen): ?>
+                        <span class="text-xs text-gray-400" title="এই কোর্সে ভর্তি খুললে বোতাম আসবে">⏸ ভর্তি বন্ধ</span>
+                    <?php endif; ?>
+                    </div>
                     <form method="post" action="course-interests.php?action=mark" class="inline">
                         <?= csrf_field() ?>
                         <input type="hidden" name="id" value="<?= $r['id'] ?>">
@@ -257,11 +340,18 @@ require __DIR__ . '/includes/layout-top.php';
                         <input type="hidden" name="return" value="<?= e($curReturn) ?>">
                         <button type="submit" class="text-red-600 font-semibold">ডিলিট</button>
                     </form>
-                </td>
+                </div></td>
             </tr>
         <?php endforeach; ?>
         </tbody>
     </table>
 </div>
 
+<style>
+.ci-acts{display:flex;flex-wrap:wrap;gap:.35rem .75rem;align-items:center;min-width:0}
+.ci-notify{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;flex-basis:100%}
+.ci-notify:empty{display:none}
+.ci-wa{background:#16A34A;color:#fff;font-weight:700;font-size:.78rem;padding:.3rem .7rem;border-radius:.6rem}
+.ci-wa:hover{background:#15803D}
+</style>
 <?php require __DIR__ . '/includes/layout-bottom.php'; ?>

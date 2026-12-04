@@ -2670,6 +2670,164 @@ function visitor_human_sql(string $col = 'user_agent'): string
 
 const VISITOR_LOG_KEEP_DAYS = 180;   // ভিজিটর লগ কত দিন রাখা হবে (অ্যাডমিনের লগইন লগ ৯০, কার্যকলাপ ১৮০)
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * 🔗 কোন লিংক থেকে ভর্তি এলো + রেফারেল (META-GROWTH গ-১১/১২, ২০২৬-১২-০৪)
+ *
+ * পাঠানো লিংকে `?ref=<চিহ্ন>` (মেসেঞ্জার/কমেন্ট/AI/WhatsApp) বা `?r=<কোড>` (অভিভাবকের রেফারেল)।
+ * site-header.php প্রতিটা পাবলিক পাতায় ref_capture() ডাকে → সেশনে রাখে (শেষ চিহ্নটাই জেতে)
+ * → course-register-submit.php রেজিস্ট্রেশনের ref_source-এ বসায়।
+ * 🔴 চিহ্ন সবসময় হোয়াইটলিস্ট রেগেক্সে; অচেনা হলে বাদ। টাকা/ছাড় কিছুই এখানে নেই।
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** ?ref= চিহ্ন বৈধ কিনা — ছোট হাতের অক্ষর/সংখ্যা/_/-, ১–৬০ */
+function ref_valid(string $r): bool
+{
+    return (bool) preg_match('/^[a-z0-9_-]{1,60}$/', $r);
+}
+
+/** রেফারেল কোড বৈধ কিনা (users.ref_code) */
+function ref_code_valid(string $c): bool
+{
+    return (bool) preg_match('/^[a-z0-9]{6,16}$/', $c);
+}
+
+/** লিংকে চিহ্ন জোড়া (?ref= বা &ref=); চিহ্ন অবৈধ হলে লিংক অপরিবর্তিত */
+function ref_url(string $url, string $ref): string
+{
+    $ref = strtolower($ref);
+    if (!ref_valid($ref)) { return $url; }
+    $hash = '';
+    if (($p = strpos($url, '#')) !== false) { $hash = substr($url, $p); $url = substr($url, 0, $p); }
+    return $url . (str_contains($url, '?') ? '&' : '?') . 'ref=' . $ref . $hash;
+}
+
+/** ফেসবুক পোস্টের চিহ্ন: fb-<post_id> (অবৈধ অক্ষর বাদ, ৬০-এ কাটা) */
+function ref_fb_post(string $postId): string
+{
+    $id = strtolower(preg_replace('/[^A-Za-z0-9_]/', '', $postId) ?? '');
+    return $id === '' ? 'fb' : substr('fb-' . $id, 0, 60);
+}
+
+/** লিংক-চিহ্নের টেবিল আছে কিনা (migrate-reg-ref-source.sql) */
+function ref_ready(?PDO $db = null): bool
+{
+    static $ok = null;
+    if ($ok !== null) { return $ok; }
+    $db = $db ?: get_db();
+    return $ok = db_has_column($db, 'registrations', 'ref_source') && db_has_table($db, 'ref_visits');
+}
+
+/**
+ * পাবলিক পাতায় ঢোকার সময় চিহ্ন ধরা (site-header.php থেকে)। একই সেশনে একই চিহ্নে ভিজিট একবারই গোনা হয়।
+ * 🔴 অ্যাডমিনের নিজের ভিজিট গোনা হয় না। কখনো পাতা ভাঙে না (try/catch)।
+ */
+function ref_capture(): void
+{
+    $src = '';
+    $r = strtolower(trim((string) ($_GET['ref'] ?? '')));
+    $c = strtolower(trim((string) ($_GET['r'] ?? '')));
+    if ($c !== '' && ref_code_valid($c)) { $src = 'u:' . $c; }
+    elseif ($r !== '' && ref_valid($r)) { $src = $r; }
+    if ($src === '' || !empty($_SESSION['admin_id'])) { return; }
+    $_SESSION['ref_source'] = $src;
+    $_SESSION['ref_source_at'] = time();
+    if (!empty($_SESSION['ref_seen'][$src])) { return; }
+    $_SESSION['ref_seen'][$src] = 1;
+    try {
+        $db = get_db();
+        if (!ref_ready($db) || is_bot_user_agent((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''))) { return; }
+        $db->prepare('INSERT INTO ref_visits (ref, created_at) VALUES (:r, :at)')->execute(['r' => $src, 'at' => date('Y-m-d H:i:s')]);
+        if (random_int(1, 100) === 1) {
+            $db->prepare('DELETE FROM ref_visits WHERE created_at < :c')->execute(['c' => date('Y-m-d H:i:s', time() - 400 * 86400)]);
+        }
+    } catch (Throwable $e) {}
+}
+
+/** চিহ্নের সহজ নাম (অ্যাডমিনে দেখানোর জন্য) — রিপোর্ট ও অর্ডারের তথ্য-ড্রয়ার দুটোই এটা ডাকে */
+function ref_label(PDO $db, string $ref): string
+{
+    static $fixed = [
+        'msg' => '💬 মেসেঞ্জারের উত্তর (নিয়ম/প্রস্তাব)', 'cmt' => '🗨️ কমেন্টের উত্তর (প্রস্তাব)', 'ai' => '🤖 AI-র উত্তর',
+        'msg-age' => '👶 বয়সের বোতাম', 'wa-int' => '💚 আগ্রহীদের WhatsApp', 'fbpost' => '✍️ AI খসড়ার পোস্ট', 'fb' => '📌 ফেসবুক পোস্ট',
+    ];
+    if (isset($fixed[$ref])) { return $fixed[$ref]; }
+    try {
+        if (str_starts_with($ref, 'fb-') && db_has_table($db, 'meta_posts')) {
+            $st = $db->prepare('SELECT message FROM meta_posts WHERE LOWER(post_id) = :p');
+            $st->execute(['p' => substr($ref, 3)]);
+            $m = trim(preg_replace('/\s+/u', ' ', (string) ($st->fetchColumn() ?: '')) ?? '');
+            return '📌 পোস্ট: ' . ($m !== '' ? (mb_strlen($m) > 60 ? mb_substr($m, 0, 60) . '…' : $m) : '#' . substr($ref, 3));
+        }
+        if (str_starts_with($ref, 'u:') && db_has_column($db, 'users', 'ref_code')) {
+            $st = $db->prepare('SELECT full_name, phone FROM users WHERE ref_code = :c');
+            $st->execute(['c' => substr($ref, 2)]);
+            $u = $st->fetch();
+            return '👥 রেফারেল: ' . ($u ? trim((string) $u['full_name']) . ' (' . $u['phone'] . ')' : 'অজানা অভিভাবক');
+        }
+    } catch (Throwable $e) {}
+    return $ref;
+}
+
+/**
+ * অভিভাবকের রেফারেল কোড — না থাকলে বানায় ($create)। কলাম না থাকলে খালি।
+ * 🔴 কোড র‍্যান্ডম (ফোন/id থেকে নয় — অনুমান করা যাবে না)।
+ */
+function ref_code_for_user(PDO $db, int $userId, bool $create = true): string
+{
+    try {
+        if ($userId < 1 || !db_has_column($db, 'users', 'ref_code')) { return ''; }
+        $st = $db->prepare('SELECT ref_code FROM users WHERE id = :id');
+        $st->execute(['id' => $userId]);
+        $code = (string) ($st->fetchColumn() ?: '');
+        if ($code !== '' || !$create) { return $code; }
+        for ($i = 0; $i < 5; $i++) {
+            $try = strtolower(substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(9))), 0, 8));
+            if (!ref_code_valid($try)) { continue; }
+            try {
+                $up = $db->prepare('UPDATE users SET ref_code = :c WHERE id = :id AND ref_code IS NULL');
+                $up->execute(['c' => $try, 'id' => $userId]);
+                if ($up->rowCount() === 1) { return $try; }
+                $st->execute(['id' => $userId]);
+                return (string) ($st->fetchColumn() ?: '');
+            } catch (PDOException $e) { /* একই কোড অন্য কারও — আবার চেষ্টা */ }
+        }
+    } catch (Throwable $e) {}
+    return '';
+}
+
+/* ── 💬 আগ্রহীদের WhatsApp-এ জানানো (META-GROWTH গ-৯) — বার্তার ছাঁচ ── */
+
+/** ডিফল্ট ছাঁচ (সেটিংস খালি থাকলে) — {নাম} {শিশুর নাম} {কোর্স} {লিংক} {শেষ সময়} */
+function interest_notify_default(): string
+{
+    return "আসসালামু আলাইকুম {নাম} 🌸\nআপনি \"{কোর্স}\" কোর্সে আগ্রহ জানিয়েছিলেন — নতুন ব্যাচে ভর্তি শুরু হয়েছে 🎉\n"
+        . "ভর্তির শেষ সময়: {শেষ সময়}\nভর্তির লিংক: {লিংক}\n\nকিছু জানতে চাইলে এখানেই লিখুন।";
+}
+
+/** ছাঁচ ভরা বার্তা। $vars: name/child/course/link/deadline */
+function interest_notify_message(array $vars): string
+{
+    $tpl = trim((string) get_setting('interest_notify_text')) ?: interest_notify_default();
+    $map = [
+        '{নাম}'       => trim((string) ($vars['name'] ?? '')) ?: 'অভিভাবক',
+        '{শিশুর নাম}' => trim((string) ($vars['child'] ?? '')),
+        '{কোর্স}'      => trim((string) ($vars['course'] ?? '')),
+        '{লিংক}'       => (string) ($vars['link'] ?? ''),
+        '{শেষ সময়}'   => trim((string) ($vars['deadline'] ?? '')) ?: 'শীঘ্রই — আসন সীমিত',
+    ];
+    $out = strtr(str_replace(["\r\n", "\r"], "\n", $tpl), $map);
+    return trim(preg_replace("/\n{3,}/", "\n\n", $out) ?? $out);
+}
+
+/** সেশনের চিহ্ন (৩০ দিনের পুরনো হলে বাদ) — রেজিস্ট্রেশন জমার সময় */
+function ref_current(): string
+{
+    $s = (string) ($_SESSION['ref_source'] ?? '');
+    if ($s === '' || (int) ($_SESSION['ref_source_at'] ?? 0) < time() - 30 * 86400) { return ''; }
+    return (str_starts_with($s, 'u:') ? ref_code_valid(substr($s, 2)) : ref_valid($s)) ? $s : '';
+}
+
+
 function log_visitor(): void
 {
     // 🔴 অ্যাডমিন প্যানেলে লগইন থাকা অবস্থায় নিজের সাইট ঘুরে দেখলে সেটা আর ভিজিট হিসেবে গোনা হয় না

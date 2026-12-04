@@ -139,6 +139,28 @@ if ($viaKey) {
     }
 }
 
+// 🔗 কোন লিংক থেকে এলেন (?ref= / রেফারেল ?r=) — আলাদা UPDATE, try/catch-এ (মূল INSERT অক্ষত থাকে)
+// 🔴 নিজের রেফারেল লিংকে নিজে ভর্তি হলে গোনা হয় না
+$refSrc = ref_current();
+if ($refSrc !== '') {
+    try {
+        if (ref_ready($db)) {
+            $self = false;
+            if (str_starts_with($refSrc, 'u:') && db_has_column($db, 'users', 'ref_code')) {
+                $st = $db->prepare('SELECT phone FROM users WHERE ref_code = :c');
+                $st->execute(['c' => substr($refSrc, 2)]);
+                $owner = (string) ($st->fetchColumn() ?: '');
+                $self = $owner === '' || phone_last10($owner) === phone_last10($motherMobile) || phone_last10($owner) === phone_last10((string) $fatherMobile);
+            }
+            if (!$self) {
+                $db->prepare('UPDATE registrations SET ref_source = :r WHERE id = :id')->execute(['r' => $refSrc, 'id' => $newId]);
+            }
+        }
+    } catch (Throwable $ex) {
+        error_log('ref_source: ' . $ex->getMessage());
+    }
+}
+
 form_record_submit($db, $spamIp); // রেট-লিমিটের হিসাবে যোগ
 unset($_SESSION['course_register_form_old']);
 

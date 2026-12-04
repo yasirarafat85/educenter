@@ -15,7 +15,7 @@
 - 📨 ফেসবুক ইনবক্স (মেটা অ্যাপ) — কী বানানো হলো, সেটআপের ধাপ, সমস্যা ও সমাধান, সুবিধা-অসুবিধা, App Review (২০২৬-১১-১৮) → [META-INBOX-LOG.md](META-INBOX-LOG.md)
 - 🤖 অটোমেশন — পেমেন্ট যাচাই হলেই অটো গ্রুপ লিংক + আরও ৩ ধাপ (📋 **পরিকল্পনা, কিছুই করা হয়নি**, ২০২৬-১০-২৪) → [AUTOMATION-PLAN.md](AUTOMATION-PLAN.md)
 - 🤖 অ্যাডমিন এজেন্ট — চেকার · "✅ করুন" · AI সারসংক্ষেপ, তিন ধাপ (২০২৬-১২-০৩) → [AGENT-PLAN.md](AGENT-PLAN.md)
-- 📣 ইনবক্স থেকে ভর্তি · প্রমোশন · সাপ্তাহিক সারসংক্ষেপ — আইডিয়া ৫–১৪ + ফেসবুকের নিয়মের সীমা (খ ✅ ২০২৬-১২-০৪; গ·ঘ পরিকল্পনা) → [META-GROWTH-PLAN.md](META-GROWTH-PLAN.md)
+- 📣 ইনবক্স থেকে ভর্তি · প্রমোশন · সাপ্তাহিক সারসংক্ষেপ — আইডিয়া ৫–১৪ + ফেসবুকের নিয়মের সীমা (খ·গ ✅ ২০২৬-১২-০৪; ঘ পরিকল্পনা) → [META-GROWTH-PLAN.md](META-GROWTH-PLAN.md)
 
 ---
 
@@ -1292,6 +1292,13 @@ PHP-র **নিজের** ভেতরের দুটো বাগ, CVSS **9.
 - **২৪ ঘণ্টা**: `last_in_at` ১৮–২৪ ঘণ্টা আগে **ও** `last_at > last_in_at` (শেষটা আমাদের) **ও** মেসেজের নম্বর কোনো রেজিস্ট্রেশনে নেই। 🔴 ইনবক্স কার্ড · ড্যাশবোর্ড (`$taskDefs`-এ নতুন `'fn'` কী — SQL ছাড়া গণনা) · এজেন্ট `fb_expiring` — তিনটাই এই এক ফাংশন। কিছুই নিজে পাঠানো হয় না — বানাবেনও না।
 - **বয়সের বোতাম**: লেখায় `MGR_AGE_TOKENS` (`{বয়সের বোতাম}`/`{age_buttons}`) থাকলে `meta_send_message()` চিহ্ন ছেঁটে `quick_replies` (payload `AGE_N`, `mgr_age_buttons()` = `course_age_chip_years()`, ≤১৩) বসায় — 🔴 একটাই পথ, ইনবক্সের বোতাম শুধু ঘর ভরে। সুইচ `meta_age_picker_on` (শুধু '1', `age-cfg` super-only) বন্ধ থাকলে চিহ্ন ছাঁটা হয়, বোতাম নয়। ট্যাপ: `meta_ingest()` fresh-এ `type='quick'` → ওয়েবহুকে **সবার আগে** `mgr_age_respond()` (উত্তর `mgr_age_reply_text()`, লগ channel `age`); উত্তর না গেলে আইটেমটা সাধারণ `message` হয়ে নিয়ম/AI-তে যায়। উত্তরের ক্রম: ঐ বয়স লেখা খোলা কোর্স → ঐ বয়সের বন্ধ কোর্সের আগ্রহ-লিংক → বয়সহীন খোলা কোর্স → /courses; ব্যাচের নাম নয়।
 - স্টাইল `.mi-exp*`/`.mi-lead`/`.mi-ord*`/`.mi-int*` meta-inbox.php-এর `<style>`-এ — Tailwind রিবিল্ড লাগে না।
+
+### 📣 প্রমোশন — META-GROWTH গ (২০২৬-১২-০৪)
+- **🔗 লিংক-চিহ্ন (`includes/functions.php`)**: `ref_valid()` (`^[a-z0-9_-]{1,60}$`) · `ref_code_valid()` · `ref_url($url,$ref)` · `ref_fb_post()` · `ref_ready()` (`registrations.ref_source` + `ref_visits`) · `ref_capture()` (site-header.php-এ `log_visitor()`-এর পরে; `?ref=`/`?r=` → `$_SESSION['ref_source']`, সেশনে চিহ্ন-প্রতি একবার `ref_visits`-এ, অ্যাডমিন/বট বাদ, ৪০০ দিনে ছাঁটাই) · `ref_current()` (৩০ দিন) · `ref_label()` · `ref_code_for_user()`। site-header canonical থেকে `ref`/`r` ছাঁটা হয়। `course-register-submit.php` আলাদা try/catch UPDATE-এ `ref_source` বসায়; রেফারেল-মালিকের ফোন = রেজিস্ট্রেশনের মা/বাবার ফোন হলে বাদ। চিহ্নগুলো: `msg` · `cmt` · `fb-<post_id>` · `ai` · `msg-age` · `wa-int` · `fbpost` · `u:<code>`। 🔴 **নতুন কোথাও কোর্সের লিংক বাইরে পাঠালে `ref_url()` দিয়ে চিহ্ন দিন** আর `ref_label()`-এ নাম যোগ করুন। ছাড় কোডে নেই।
+- **রেফারেল কোড** `users.ref_code` (UNIQUE, র‍্যান্ডম ৮ অক্ষর) — `account.php` খুললে বানায় (প্রিভিউ মোডে নয়); লিংক `/courses?r=<code>`।
+- **রিপোর্ট** `mgr_ref_report()` (meta-growth.php) → meta-knowledge.php রিপোর্ট ট্যাব `#mk-refrep`; অর্ডারের `reg_more_panel()`-এ "কোথা থেকে এলেন"।
+- **💬 আগ্রহীদের WhatsApp** (`admin/course-interests.php`): `ci_open_batch()` (একই ব্যাচ খোলা, নাহলে একই কোর্সের খোলা ব্যাচ — `course_reg_open()`) · `ci_notify_text()` → `interest_notify_message()` (ছাঁচ settings `interest_notify_text` ?: `interest_notify_default()`, {নাম}{শিশুর নাম}{কোর্স}{লিংক}{শেষ সময়})। POST `action=notify` (orders edit) → `notified_at`/`notified_by` (`db_has_column` গার্ড) → 302 `wa.me/...`; ফর্ম `target=_blank`। ফিল্টার `?notify=pending`। 🔴 বাল্ক নেই, মেসেঞ্জার নয়।
+- **✍️ পোস্টের খসড়া** meta-knowledge.php `tab=post`, `action=post-draft` (edit cap) → `mgr_post_drafts()` → নতুন শেয়ার্ড **`mai_simple_call()`** (meta-ai.php — নিজের system লেখা নিয়ে এক ডাক, খরচ/লগ meta_ai_log-এ, এজেন্টও এটাই ডাকে) · `mgr_post_input()` (🔴 শুধু পাবলিক তথ্য: কোর্স, `course_hide_terms` মেনে দাম, ফিচার, নাম ছাড়া রিভিউ) · `mgr_post_split()` (`===১===` চিহ্নে)। ফলাফল `$_SESSION['mk_post']`-এ, কপি-বোতাম। কিছুই ফেসবুকে পোস্ট হয় না।
 
 ## 🔒 গোপনীয়তা নীতি (`privacy.php`, ২০২৬-১১-১৭)
 

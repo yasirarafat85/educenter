@@ -14,6 +14,7 @@ require_once __DIR__ . '/functions.php';
 ob_start('digits_filter_html');
 
 log_visitor();
+ref_capture(); // 🔗 ?ref= / ?r= চিহ্ন সেশনে (গ-১১/১২)
 
 // ক্লিন URL (.htaccess রিরাইট) — সব লিংক এখন extensionless, home = './' (সাবডিরেক্টরি/রুট দুই জায়গাতেই কাজ করে)
 // 🔴 উপরের মেনু = **৮ আইটেম** (২০২৬-১০-০৫, ইউজারের নির্দেশ)। আগে ১১টা ছিল; Teachers ·
@@ -61,6 +62,9 @@ $baseUrl = defined('SITE_URL') ? rtrim(SITE_URL, '/') : '';
 // canonical/og:url — REQUEST_URI ডোমেইন-রুট থেকে শুরু হয় (সাবডিরেক্টরি প্রিফিক্স সহ), কিন্তু SITE_URL-এও সেই
 // প্রিফিক্স থাকতে পারে (লোকাল /website); ডাবল হওয়া এড়াতে SITE_URL-এর path অংশ REQUEST_URI থেকে বাদ দেওয়া হয়
 $reqPath = $_SERVER['REQUEST_URI'] ?? '';   // query string সহ (detail.php?type=..&id=.. এর জন্য জরুরি)
+// 🔗 ?ref= / ?r= চিহ্ন canonical-এ যায় না (নাহলে একই পাতার অনেক ঠিকানা গুগলে যেত)
+$reqPath = preg_replace('/([?&])(?:ref|r)=[^&#]*&?/', '$1', $reqPath) ?? $reqPath;
+$reqPath = rtrim($reqPath, '?&');
 $sitePath = parse_url(SITE_URL, PHP_URL_PATH) ?: '';
 if ($sitePath !== '' && $sitePath !== '/' && strpos($reqPath, $sitePath) === 0) {
     $reqPath = substr($reqPath, strlen($sitePath));

@@ -614,14 +614,14 @@ function meta_set_post_batch(PDO $db, string $postId, int $batchId): bool
  * কোর্সের তথ্য উত্তরে বসানোর জন্য — {course} {course_link} {price}।
  * 🔴 ভর্তি বন্ধ হলে লিংক আগ্রহ-ফর্মের, দাম দেখানো হয় না (course_hide_terms-এর নীতি)।
  */
-function meta_course_vars(?array $b): array
+function meta_course_vars(?array $b, string $ref = ''): array
 {
     $site = rtrim(SITE_URL, '/');
-    if (!$b) { return ['course' => '', 'course_link' => $site . '/courses', 'price' => '']; }
+    if (!$b) { return ['course' => '', 'course_link' => ref_url($site . '/courses', $ref), 'price' => '']; }
     $open = course_reg_open($b);
     return [
         'course'      => trim((string) ($b['title'] ?? '')),
-        'course_link' => $site . ($open ? '/course-register?course_id=' : '/course-interest?course_id=') . (int) $b['id'],
+        'course_link' => ref_url($site . ($open ? '/course-register?course_id=' : '/course-interest?course_id=') . (int) $b['id'], $ref),
         'price'       => $open ? trim((string) ($b['price'] ?? '')) : 'এখন ভর্তি বন্ধ — আগ্রহ জানিয়ে রাখুন',
     ];
 }

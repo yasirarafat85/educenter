@@ -680,6 +680,8 @@ CREATE TABLE course_interests (
     ip_address    VARCHAR(45)  DEFAULT NULL,
     source        VARCHAR(12)  DEFAULT NULL,           -- 'messenger' = ফেসবুক ইনবক্স থেকে তোলা; NULL = ওয়েবসাইটের ফর্ম
     meta_contact_id INT UNSIGNED DEFAULT NULL,         -- meta_contacts.id (FK নয়)
+    notified_at   DATETIME     DEFAULT NULL,           -- 💬 WhatsApp-এ জানানোর বোতাম চাপার সময় (গ-৯)
+    notified_by   VARCHAR(60)  DEFAULT NULL,
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (batch_id) REFERENCES course_batches(id) ON DELETE SET NULL,
     INDEX idx_ci_meta_contact (meta_contact_id),
@@ -1227,4 +1229,17 @@ CREATE TABLE IF NOT EXISTS agent_runs (
     ai_cost     DECIMAL(10,6) NULL,
     created_at  DATETIME      NOT NULL,
     KEY idx_agent_time (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- 🔗 কোন লিংক থেকে ভর্তি + রেফারেল (২০২৬-১২-০৪, migrate-reg-ref-source.sql)
+-- ------------------------------------------------------------
+ALTER TABLE registrations ADD COLUMN ref_source VARCHAR(70) DEFAULT NULL, ADD INDEX idx_reg_ref_source (ref_source);
+ALTER TABLE users ADD COLUMN ref_code VARCHAR(16) DEFAULT NULL, ADD UNIQUE KEY uq_users_ref_code (ref_code);
+CREATE TABLE IF NOT EXISTS ref_visits (
+    id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    ref        VARCHAR(70) NOT NULL,
+    created_at DATETIME    NOT NULL,
+    KEY idx_ref_visits (ref, created_at),
+    KEY idx_ref_visits_time (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

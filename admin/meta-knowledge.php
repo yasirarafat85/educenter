@@ -28,7 +28,7 @@ $db = get_db();
 $pageTitle = 'ফেসবুক উত্তর-ভান্ডার';
 $me = (string) ($_SESSION['admin_username'] ?? '');
 $ready = mkb_ready($db);
-$tab = in_array($_GET['tab'] ?? '', ['rules', 'kb', 'images', 'learn', 'ai', 'report'], true) ? $_GET['tab'] : 'rules';
+$tab = in_array($_GET['tab'] ?? '', ['rules', 'kb', 'images', 'learn', 'ai', 'report', 'post'], true) ? $_GET['tab'] : 'rules';
 $action = (string) ($_GET['action'] ?? '');
 
 function mk_back(string $tab, array $extra = []): string
@@ -62,6 +62,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== '') {
         update_setting('meta_inbox_public_text', $pub);
         set_flash('success', '✅ কমেন্টের অটো কাজের সেটিংস সংরক্ষণ হলো।');
         redirect(mk_back('rules') . '#mk-cauto');
+    }
+
+    // ── ✍️ AI দিয়ে ফেসবুক পোস্টের খসড়া (গ-১০) — কিছুই পোস্ট হয় না, শুধু খসড়া (edit cap, কেন্দ্রীয় গার্ড) ──
+    if ($action === 'post-draft') {
+        $bid = (int) ($_POST['batch_id'] ?? 0);
+        $r = mgr_post_drafts($db, $bid);
+        $_SESSION['mk_post'] = ['batch_id' => $bid, 'drafts' => $r['drafts'], 'cost' => $r['cost'], 'at' => $now];
+        set_flash($r['ok'] ? 'success' : 'error', $r['ok'] ? '✍️ ' . count($r['drafts']) . 'টা খসড়া লেখা হয়েছে — পছন্দেরটা কপি করে ফেসবুকে পোস্ট করুন।' : '❌ ' . $r['error']);
+        redirect(mk_back('post', ['b' => $bid]) . '#mk-post');
     }
 
     // ── 👶 মেসেঞ্জারে বয়সের বোতাম (খ-৭, শুধু মূল অ্যাডমিন) ──
@@ -423,8 +432,12 @@ if ($aiReady && $tab === 'ai') {
     try { $aiLog = $db->query('SELECT * FROM meta_ai_log ORDER BY id DESC LIMIT 15')->fetchAll(); } catch (Throwable $e) {}
 }
 $aiTest = $_SESSION['mk_ai_test'] ?? null; unset($_SESSION['mk_ai_test']);
-$report = null;
-if ($ready && $tab === 'report') { $report = mai_report($db, (int) ($_GET['days'] ?? 7)); }
+$report = null; $refRep = [];
+if ($ready && $tab === 'report') {
+    $report = mai_report($db, (int) ($_GET['days'] ?? 7));
+    $refRep = mgr_ref_report($db, (int) ($_GET['days'] ?? 7) === 30 ? 30 : 7);
+}
+$postOut = $_SESSION['mk_post'] ?? null; unset($_SESSION['mk_post']);
 $ruleOld = $_SESSION['mk_rule_old'] ?? null; unset($_SESSION['mk_rule_old']);
 $qaOld = $_SESSION['mk_qa_old'] ?? null; unset($_SESSION['mk_qa_old']);
 
@@ -441,6 +454,12 @@ require __DIR__ . '/includes/layout-top.php';
 .mk-rep-q{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;padding:.7rem 0;border-top:1px solid rgb(var(--c-border,229 231 235))}
 .mk-badge{display:inline-block;min-width:1.4rem;padding:0 .4rem;border-radius:999px;background:#EF4444;color:#fff;font-size:.72rem;line-height:1.4rem;text-align:center}
 .mk-card{background:#fff;border-radius:1rem;box-shadow:0 1px 3px rgba(0,0,0,.08);padding:1rem;min-width:0}
+.mk-ref{display:grid;gap:.3rem}
+.mk-ref-r{display:grid;grid-template-columns:minmax(0,1fr) 5.5rem 6rem 5rem;gap:.5rem;align-items:center;padding:.45rem .6rem;border-radius:.6rem;background:#F9FAFB;font-size:.85rem}
+.mk-ref-h{background:none;font-size:.75rem;font-weight:700;color:#6B7280}
+.mk-ref-l{overflow-wrap:anywhere;min-width:0}
+.mk-post-t{width:100%;min-width:0;border:1px solid #E5E7EB;border-radius:.8rem;padding:.6rem .8rem;font-size:16px;line-height:1.7;background:#F9FAFB}
+@media (max-width:560px){.mk-ref-h{display:none}.mk-ref-r{grid-template-columns:repeat(3,minmax(0,1fr))}.mk-ref-l{grid-column:1/-1;font-weight:700}.mk-ref-r span[data-k]::before{content:attr(data-k)': ';color:#6B7280;font-size:.72rem}}
 .mk-f label{display:block;font-size:.85rem;font-weight:700;color:#374151;margin:.6rem 0 .25rem}
 .mk-f textarea,.mk-f input[type=text],.mk-f input[type=search],.mk-f input[type=number],.mk-f select{width:100%;min-width:0;border:1px solid rgb(var(--c-border,229 231 235));border-radius:.8rem;padding:.55rem .8rem;font-size:16px;line-height:1.6;background:#fff}
 .mk-hint{font-size:.78rem;color:#6B7280;margin-top:.2rem}
@@ -475,6 +494,7 @@ require __DIR__ . '/includes/layout-top.php';
     <a href="<?= e(mk_back('learn')) ?>" class="mk-tab <?= $tab === 'learn' ? 'on' : '' ?>">💡 শেখার প্রস্তাব <?php if ($counts['learn']): ?><span class="mk-badge"><?= $counts['learn'] ?></span><?php endif; ?></a>
     <a href="<?= e(mk_back('ai')) ?>" class="mk-tab <?= $tab === 'ai' ? 'on' : '' ?>">🤖 AI <?= $aiReady && mai_has_key() ? '' : '<span class="text-xs" style="opacity:.75">(বন্ধ)</span>' ?></a>
     <a href="<?= e(mk_back('report')) ?>" class="mk-tab <?= $tab === 'report' ? 'on' : '' ?>">📊 রিপোর্ট</a>
+    <a href="<?= e(mk_back('post')) ?>" class="mk-tab <?= $tab === 'post' ? 'on' : '' ?>">✍️ পোস্টের খসড়া</a>
 </div>
 
 <?php if ($ready && $tab === 'rules'): ?>
@@ -1036,9 +1056,71 @@ require __DIR__ . '/includes/layout-top.php';
     <div class="mk-card"><p class="text-sm text-gray-600">🤖 AI-র অংশ দেখাতে database/migrate-meta-ai.sql চালাতে হবে।</p></div>
     <?php endif; ?>
 
+    <div class="mk-card" id="mk-refrep">
+        <p class="font-bold text-gray-800 mb-1">🔗 কোন লিংক থেকে কত ভর্তি</p>
+        <p class="mk-hint mb-2">মেসেঞ্জার/কমেন্ট/AI/WhatsApp/পোস্টে যে কোর্সের লিংক যায়, তাতে একটা চিহ্ন থাকে। কেউ ঐ লিংক খুলে ভর্তি হলে এখানে গোনা হয়। ⚠️ নিখুঁত নয় — লিংক না খুলে সরাসরি সাইটে এলে ধরা পড়ে না।</p>
+        <?php if (!ref_ready($db)): ?>
+            <p class="text-sm text-amber-700">⚠️ এই হিসাব দেখাতে database/migrate-reg-ref-source.sql চালাতে হবে।</p>
+        <?php elseif (!$refRep): ?>
+            <p class="text-sm text-gray-500">এই সময়ে চিহ্নওয়ালা কোনো লিংক খোলা হয়নি।</p>
+        <?php else: ?>
+            <div class="mk-ref">
+                <div class="mk-ref-r mk-ref-h"><span>কোথা থেকে</span><span>লিংক খোলা</span><span>রেজিস্ট্রেশন</span><span>কনফার্ম</span></div>
+                <?php foreach ($refRep as $rr): ?>
+                    <div class="mk-ref-r"><span class="mk-ref-l"><?= e($rr['label']) ?></span><span data-k="লিংক খোলা"><?= (int) $rr['visits'] ?></span><span data-k="রেজিস্ট্রেশন"><b><?= (int) $rr['regs'] ?></b></span><span data-k="কনফার্ম"><?= (int) $rr['confirmed'] ?></span></div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </div>
+
     <div class="mk-card"><p class="text-sm text-gray-700">❤️ প্রশংসার জবাবের লেখা ও নিজে থেকে ধন্যবাদ দেওয়ার সুইচ এখন <a href="<?= e(mk_back('rules') . '#mk-thanks') ?>" class="text-indigo-600 font-semibold">⚡ নির্দিষ্ট শব্দে উত্তর</a> ট্যাবে।</p></div>
 </div>
 
+
+<?php elseif ($ready && $tab === 'post'): /* ── ✍️ পোস্টের খসড়া (গ-১০) ── */
+    [$pCan, $pWhy] = mgr_post_possible($db);
+    $pBatches = mgr_active_batches($db);
+    $pSel = (int) ($_GET['b'] ?? ($postOut['batch_id'] ?? 0)); ?>
+<div class="grid gap-4" style="max-width:900px" id="mk-post">
+    <form method="post" action="<?= e(mk_back('post', ['action' => 'post-draft'])) ?>" class="mk-card mk-f" onsubmit="var b=this.querySelector('button[type=submit]');b.disabled=true;b.textContent='⏳ লেখা হচ্ছে… (১০–৩০ সেকেন্ড)';">
+        <?= csrf_field() ?>
+        <p class="font-bold text-gray-800">✍️ AI দিয়ে ফেসবুক পোস্টের খসড়া</p>
+        <p class="mk-hint">কোর্স বেছে চাপলে AI ৩টা আলাদা ধাঁচের খসড়া লেখে (ছোট · বিস্তারিত · প্রশ্ন দিয়ে শুরু)। <b>কিছুই নিজে থেকে পোস্ট হয় না</b> — পছন্দেরটা কপি করে নিজে ফেসবুকে পোস্ট করবেন। AI পায় শুধু সাইটে আগেই দেখা যায় এমন তথ্য (কোর্সের বিবরণ, দাম, শেষ সময়, নাম ছাড়া ২-৩টা রিভিউ)। লিংকে চিহ্ন থাকে, তাই "📊 রিপোর্ট"-এ দেখা যাবে এই পোস্ট থেকে কতজন ভর্তি হলেন।</p>
+        <label class="mt-3">কোর্স</label>
+        <select name="batch_id" required>
+            <option value="">— বেছে নিন —</option>
+            <?php foreach ($pBatches as $pb): ?>
+                <option value="<?= (int) $pb['id'] ?>" <?= $pSel === (int) $pb['id'] ? 'selected' : '' ?>><?= e($pb['title'] . ($pb['batch_name'] ? ' — ' . $pb['batch_name'] : '') . (course_reg_open($pb) ? ' (ভর্তি চলছে)' : ' (বন্ধ)')) ?></option>
+            <?php endforeach; ?>
+        </select>
+        <?php if ($pCan): ?>
+            <div class="mk-row mt-3"><button type="submit" class="mk-btn bg-indigo-600 text-white">✍️ ৩টা খসড়া লিখুন</button><span class="mk-hint">একবারে প্রায় ৳<?= e(number_format(0.05 * MAI_BDT_PER_USD, 0)) ?>–<?= e(number_format(0.1 * MAI_BDT_PER_USD, 0)) ?> খরচ (মাসিক AI সীমার ভেতরে)</span></div>
+        <?php else: ?>
+            <p class="text-sm text-amber-700 mt-3">⚠️ <?= e($pWhy) ?></p>
+        <?php endif; ?>
+    </form>
+    <?php if ($postOut && $postOut['drafts']): ?>
+        <?php foreach ($postOut['drafts'] as $i => $dr): ?>
+        <div class="mk-card">
+            <p class="font-bold text-gray-800 mb-2">খসড়া <?= $i + 1 ?> <span class="text-xs font-normal text-gray-500"><?= ['(ছোট)', '(বিস্তারিত)', '(প্রশ্ন দিয়ে শুরু)'][$i] ?? '' ?></span></p>
+            <textarea class="mk-post-t" rows="8" readonly><?= e($dr) ?></textarea>
+            <div class="mk-row mt-2"><button type="button" class="mk-btn bg-indigo-600 text-white" data-mk-copy>📋 কপি করুন</button></div>
+        </div>
+        <?php endforeach; ?>
+        <p class="mk-hint">খরচ: $<?= e(number_format((float) $postOut['cost'], 4)) ?> · পোস্ট করার আগে একবার পড়ে নিন — AI ভুল করতে পারে।</p>
+    <?php endif; ?>
+</div>
+<script>
+(function () {
+    document.querySelectorAll('[data-mk-copy]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var t = b.closest('.mk-card').querySelector('textarea'), done = function () { b.textContent = '✅ কপি হয়েছে'; setTimeout(function () { b.textContent = '📋 কপি করুন'; }, 2000); };
+            if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t.value).then(done, function () { t.select(); document.execCommand('copy'); done(); }); }
+            else { t.select(); document.execCommand('copy'); done(); }
+        });
+    });
+})();
+</script>
 
 <?php elseif ($ready): /* ── শেখার প্রস্তাব ── */ ?>
 <div class="grid gap-4" style="max-width:900px">

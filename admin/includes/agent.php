@@ -818,54 +818,14 @@ function agent_ai_write(PDO $db, int $runId, array $counts, ?array $prev): array
     if (!$can) {
         return $fail($why);
     }
-    $cfg = mai_cfg();
-    $body = [
-        'model'         => AGENT_AI_MODEL,
-        'max_tokens'    => AGENT_AI_MAX_TOKENS,
-        'system'        => agent_ai_system(),
-        'messages'      => [['role' => 'user', 'content' => "আজকের চেকের ফল (" . date('d M Y') . "):\n"
-                                . agent_ai_input($counts, $prev, agent_defs_by_key())]],
-        'output_config' => ['effort' => 'low'],
-    ];
-    $ch = curl_init(mai_api_base() . '/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => json_encode($body, JSON_UNESCAPED_UNICODE),
-        CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'x-api-key: ' . $cfg['key'], 'anthropic-version: ' . MAI_API_VERSION],
-        CURLOPT_TIMEOUT        => 60,
-        CURLOPT_CONNECTTIMEOUT => 10,
-    ]);
-    $resp = curl_exec($ch);
-    $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $cerr = curl_error($ch);
-    curl_close($ch);
-
-    $r = ['usage' => [], 'model' => AGENT_AI_MODEL, 'error' => ''];
-    $data = is_string($resp) ? json_decode($resp, true) : null;
-    $text = '';
-    if ($resp === false) {
-        $r['error'] = 'AI-র সার্ভারে সংযোগ হয়নি (' . $cerr . ')';
-    } elseif ($status < 200 || $status >= 300 || !is_array($data) || ($data['type'] ?? '') === 'error') {
-        $msg = is_array($data) && isset($data['error']['message']) ? (string) $data['error']['message'] : ('HTTP ' . $status);
-        if ($status === 401) { $msg = 'চাবিটা (API key) সঠিক নয় বা বাতিল হয়েছে। ' . $msg; }
-        $r['error'] = meta_snippet(str_replace($cfg['key'], '***', $msg), 250);   // 🔴 চাবি কখনো এররে নয়
-    } else {
-        $r['usage'] = (array) ($data['usage'] ?? []);
-        foreach ((array) ($data['content'] ?? []) as $b) {
-            if (($b['type'] ?? '') === 'text') { $text .= (string) ($b['text'] ?? ''); }
-        }
-        $text = trim($text);
-        if (($data['stop_reason'] ?? '') === 'refusal' || $text === '') {
-            $r['error'] = 'AI কিছু লেখেনি।';
-        }
+    $res = mai_simple_call($db, AGENT_AI_MODEL, agent_ai_system(),
+        "আজকের চেকের ফল (" . date('d M Y') . "):\n" . agent_ai_input($counts, $prev, agent_defs_by_key()),
+        AGENT_AI_MAX_TOKENS, 'agent', 'run:' . $runId, 'agent');
+    $cost = (float) $res['cost'];
+    if (!$res['ok']) {
+        return $fail($res['error']);
     }
-    $ok = $r['error'] === '';
-    mai_log($db, 'agent', 'agent', 'run:' . $runId, 'agent', $r, $ok ? 'ok' : 'error');
-    $cost = round(mai_cost(AGENT_AI_MODEL, $r['usage']), 6);
-    if (!$ok) {
-        return $fail($r['error']);
-    }
+    $text = $res['text'];
     $text = mb_substr($text, 0, 3000);
     $db->prepare('UPDATE agent_runs SET ai_text = :t, ai_cost = :c WHERE id = :id')
        ->execute(['t' => $text, 'c' => $cost, 'id' => $runId]);

@@ -1450,6 +1450,8 @@ function reg_more_panel(array $row, int $colspan, string $returnUrl = ''): void
         ];
     }
     $fields['ঠিকানা'] = (string) ($row['address'] ?? '');
+    // 🔗 কোন লিংক থেকে এলেন (META-GROWTH গ-১১/১২) — কলাম না থাকলে ঘরটা খালিই থাকে (দেখায় না)
+    if (!empty($row['ref_source'])) { $fields['কোথা থেকে এলেন'] = ref_label(get_db(), (string) $row['ref_source']); }
     // 🔴 নোট দুটো এই গ্রিডে **নেই** — নিচে আলাদা অ্যাম্বার বাক্সে, নাহলে ৯টা সাধারণ ঘরের
     //    মাঝে মিশে গিয়ে চোখেই পড়ত না (ইউজারের চাওয়া)।
     $noteList = reg_notes_of($row);

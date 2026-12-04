@@ -279,11 +279,11 @@ function mgr_age_reply_text(PDO $db, int $age): string
         $title = trim((string) $r['title']);
         $isOpen = course_reg_open($r);
         if ($ys === null) {
-            if ($isOpen && !isset($general[$title])) { $general[$title] = '• ' . $title . "\n  " . item_share_url($r, 'course'); }
+            if ($isOpen && !isset($general[$title])) { $general[$title] = '• ' . $title . "\n  " . ref_url(item_share_url($r, 'course'), 'msg-age'); }
         } elseif ($isOpen) {
-            if (!isset($open[$title])) { $open[$title] = '• ' . $title . "\n  " . item_share_url($r, 'course'); }
+            if (!isset($open[$title])) { $open[$title] = '• ' . $title . "\n  " . ref_url(item_share_url($r, 'course'), 'msg-age'); }
         } elseif (!isset($closed[$title])) {
-            $closed[$title] = '• ' . $title . "\n  " . $site . '/course-interest?course_id=' . (int) $r['id'];
+            $closed[$title] = '• ' . $title . "\n  " . ref_url($site . '/course-interest?course_id=' . (int) $r['id'], 'msg-age');
         }
     }
     $tail = "\n\nসব কোর্স: " . $site . "/courses\nকিছু জানতে চাইলে এখানেই লিখুন 🙂";
@@ -331,4 +331,129 @@ function mgr_age_respond(PDO $db, array $items): array
         if (!$done) { $rest[] = ['type' => 'message', 'psid' => $it['psid'] ?? '', 'text' => (string) ($it['text'] ?? '')]; }
     }
     return $rest;
+}
+
+/* ───────────────────────── ১১/১২) কোন লিংক থেকে কত ভর্তি ───────────────────────── */
+
+/**
+ * চিহ্ন ধরে: কতবার লিংক খোলা হলো · কতজন রেজিস্ট্রেশন করলেন · তার কতজন কনফার্ম।
+ * ফেরত: [['ref','label','visits','regs','confirmed'], ...] — রেজিস্ট্রেশন বেশি আগে।
+ */
+function mgr_ref_report(PDO $db, int $days = 30): array
+{
+    if (!ref_ready($db)) { return []; }
+    $since = date('Y-m-d H:i:s', time() - $days * 86400);
+    $out = [];
+    try {
+        $st = $db->prepare('SELECT ref, COUNT(*) n FROM ref_visits WHERE created_at >= :s GROUP BY ref');
+        $st->execute(['s' => $since]);
+        foreach ($st->fetchAll() as $r) { $out[$r['ref']] = ['ref' => $r['ref'], 'visits' => (int) $r['n'], 'regs' => 0, 'confirmed' => 0]; }
+        $st = $db->prepare("SELECT ref_source, COUNT(*) n, SUM(CASE WHEN status IN ('confirmed','shipped','delivered') THEN 1 ELSE 0 END) c
+                            FROM registrations WHERE ref_source IS NOT NULL AND ref_source <> '' AND created_at >= :s GROUP BY ref_source");
+        $st->execute(['s' => $since]);
+        foreach ($st->fetchAll() as $r) {
+            $k = (string) $r['ref_source'];
+            $out[$k] = ($out[$k] ?? ['ref' => $k, 'visits' => 0]) + ['regs' => 0, 'confirmed' => 0];
+            $out[$k]['regs'] = (int) $r['n'];
+            $out[$k]['confirmed'] = (int) $r['c'];
+        }
+    } catch (Throwable $e) {
+        return [];
+    }
+    foreach ($out as &$o) { $o['label'] = ref_label($db, (string) $o['ref']); }
+    unset($o);
+    usort($out, fn($a, $b) => [$b['regs'], $b['visits']] <=> [$a['regs'], $a['visits']]);
+    return array_slice($out, 0, 50);
+}
+
+/* ───────────────────────── ১০) AI দিয়ে ফেসবুক পোস্টের খসড়া ───────────────────────── */
+
+/** পোস্টের খসড়া লেখা যাবে কিনা — [bool, কারণ] */
+function mgr_post_possible(PDO $db): array
+{
+    if (!function_exists('mai_has_key')) { return [false, 'AI-র অংশ লোড হয়নি।']; }
+    if (!db_has_table($db, 'meta_ai_log')) { return [false, 'AI-র খরচের হিসাব রাখার টেবিল নেই — database/migrate-meta-ai.sql চালান।']; }
+    if (!mai_has_key()) { return [false, 'AI-র চাবি (API key) বসানো হয়নি — "🤖 AI" ট্যাবে বসান।']; }
+    if (!function_exists('curl_init')) { return [false, 'সার্ভারে curl নেই।']; }
+    if (mai_cap_reached($db)) { return [false, 'এই মাসের AI খরচের সীমা শেষ।']; }
+    return [true, ''];
+}
+
+/**
+ * AI-কে যা যায় — 🔴 শুধু সাইটে আগেই দেখা যায় এমন পাবলিক তথ্য: কোর্সের নাম/বিবরণ/ফিচার/দাম/বয়স/শেষ সময়/লিংক
+ * আর ২-৩টা রিভিউর লেখা (রিভিউদাতার নাম নয়)। কোনো রেজিস্ট্রেশন/ফোন/টাকার হিসাব নয়।
+ */
+function mgr_post_input(PDO $db, array $b): string
+{
+    $L = [];
+    $L[] = 'কোর্সের নাম: ' . trim((string) $b['title']);
+    $open = course_reg_open($b);
+    $L[] = 'অবস্থা: ' . ($open ? 'ভর্তি চলছে' : 'এখন ভর্তি বন্ধ — আগ্রহ জানিয়ে রাখার ফর্ম আছে');
+    if ($open && ($ts = course_deadline_ts($b['registration_deadline'] ?? null))) { $L[] = 'ভর্তির শেষ সময়: ' . course_deadline_display($ts); }
+    if (!course_hide_terms($b, 'course')) {
+        foreach (['price' => 'দাম', 'old_price' => 'আগের দাম', 'duration' => 'মেয়াদ', 'payment_schedule' => 'টাকা দেওয়ার নিয়ম'] as $k => $lb) {
+            if (trim((string) ($b[$k] ?? '')) !== '') { $L[] = $lb . ': ' . trim((string) $b[$k]); }
+        }
+    }
+    if (($yrs = course_age_years($b)) !== null) { $L[] = 'শিশুর বয়স: ' . min($yrs) . '–' . max($yrs) . ' বছর'; }
+    if (trim((string) ($b['instructor'] ?? '')) !== '') { $L[] = 'শিক্ষক: ' . trim((string) $b['instructor']); }
+    $desc = trim(strip_tags((string) ($b['description'] ?? '')));
+    if ($desc !== '') { $L[] = "বিবরণ:\n" . mb_substr($desc, 0, 1500); }
+    try {
+        $st = $db->prepare('SELECT feature_text FROM course_features WHERE batch_id = :b ORDER BY sort_order, id LIMIT 12');
+        $st->execute(['b' => (int) $b['id']]);
+        $f = $st->fetchAll(PDO::FETCH_COLUMN);
+        if ($f) { $L[] = "যা যা থাকছে:\n- " . implode("\n- ", $f); }
+    } catch (Throwable $e) {}
+    try {
+        $st = $db->prepare("SELECT comment FROM reviews WHERE is_active = 1 AND comment IS NOT NULL AND comment <> ''
+                            AND (course_id = :c OR course_label LIKE :t ESCAPE '!') ORDER BY rating DESC, sort_order, id DESC LIMIT 3");
+        $st->execute(['c' => (int) ($b['course_id'] ?? 0), 't' => '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], trim((string) $b['title'])) . '%']);
+        $rv = $st->fetchAll(PDO::FETCH_COLUMN);
+        if (!$rv) {
+            $rv = $db->query("SELECT comment FROM reviews WHERE is_active = 1 AND comment IS NOT NULL AND comment <> '' ORDER BY rating DESC, sort_order, id DESC LIMIT 2")->fetchAll(PDO::FETCH_COLUMN);
+        }
+        if ($rv) { $L[] = "অভিভাবকদের মতামত (নাম ছাড়া):\n- " . implode("\n- ", array_map(fn($x) => mb_substr(trim(strip_tags((string) $x)), 0, 300), $rv)); }
+    } catch (Throwable $e) {}
+    $link = $open ? ref_url(item_share_url($b, 'course'), 'fbpost')
+                  : ref_url(rtrim(SITE_URL, '/') . '/course-interest?course_id=' . (int) $b['id'], 'fbpost');
+    $L[] = 'লিংক (পোস্টে হুবহু এটাই দিন): ' . $link;
+    return implode("\n", $L);
+}
+
+/** খসড়ার নির্দেশনা */
+function mgr_post_system(): string
+{
+    $site = trim((string) get_setting('site_name')) ?: 'আমাদের প্রতিষ্ঠান';
+    return "তুমি \"$site\" নামের বাংলা শিশু-শিক্ষা প্রতিষ্ঠানের ফেসবুক পেইজের জন্য পোস্ট লেখো। পাঠক মূলত মায়েরা।\n"
+        . "নিয়ম:\n"
+        . "1. শুধু দেওয়া তথ্য ব্যবহার করবে — কোনো দাম, তারিখ, ছাড়, ফল বা প্রতিশ্রুতি বানাবে না। তথ্য না থাকলে সেটা বাদ দাও।\n"
+        . "2. সহজ, উষ্ণ বাংলা; সংখ্যা English অঙ্কে; অল্প কিছু মানানসই ইমোজি; শেষে লিংকটা হুবহু।\n"
+        . "3. ঠিক ৩টা আলাদা ধাঁচের খসড়া: (ক) ছোট — ৩-৫ লাইন; (খ) বিস্তারিত — সুবিধাগুলো তালিকায়; (গ) একটা প্রশ্ন দিয়ে শুরু (মায়ের চিন্তা ছুঁয়ে)।\n"
+        . "4. প্রতিটা খসড়ার আগে আলাদা লাইনে লিখবে: ===১=== / ===২=== / ===৩=== — আর কিছু (ভূমিকা/ব্যাখ্যা) লিখবে না।\n"
+        . "5. হ্যাশট্যাগ সর্বোচ্চ ৩টা, শেষে।";
+}
+
+/** AI-র লেখা → ৩টা খসড়া (চিহ্ন না মিললে পুরো লেখাটা একটাই খসড়া) */
+function mgr_post_split(string $text): array
+{
+    $parts = preg_split('/^\s*===\s*[১২৩123]\s*===\s*$/mu', $text);
+    $out = [];
+    foreach ((array) $parts as $p) { $p = trim($p); if ($p !== '') { $out[] = mb_substr($p, 0, 3000); } }
+    return array_slice($out ?: [trim($text)], 0, 3);
+}
+
+/** খসড়া লেখা। ফেরত: ['ok', 'drafts', 'error', 'cost'] — 🔴 কিছুই ফেসবুকে পোস্ট হয় না, অ্যাডমিন কপি করেন */
+function mgr_post_drafts(PDO $db, int $batchId): array
+{
+    [$can, $why] = mgr_post_possible($db);
+    if (!$can) { return ['ok' => false, 'drafts' => [], 'error' => $why, 'cost' => 0.0]; }
+    $st = $db->prepare('SELECT cb.*, c.title FROM course_batches cb JOIN courses c ON c.id = cb.course_id WHERE cb.id = :id AND cb.is_active = 1');
+    $st->execute(['id' => $batchId]);
+    $b = $st->fetch();
+    if (!$b) { return ['ok' => false, 'drafts' => [], 'error' => 'কোর্সটা পাওয়া যায়নি (সক্রিয় কোর্স বেছে নিন)।', 'cost' => 0.0]; }
+    $r = mai_simple_call($db, mai_cfg()['model'], mgr_post_system(), "এই কোর্সের জন্য ৩টা পোস্টের খসড়া লেখো:\n\n" . mgr_post_input($db, $b),
+                         2000, 'post', 'batch:' . $batchId, 'post');
+    if (!$r['ok']) { return ['ok' => false, 'drafts' => [], 'error' => $r['error'], 'cost' => (float) $r['cost']]; }
+    return ['ok' => true, 'drafts' => mgr_post_split($r['text']), 'error' => '', 'cost' => (float) $r['cost']];
 }

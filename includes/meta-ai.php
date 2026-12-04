@@ -798,12 +798,12 @@ function mai_courses_status_text(PDO $db): string
                 if ($ts = course_deadline_ts($r['registration_deadline'] ?? null)) {
                     $line .= ' (শেষ সময় ' . course_deadline_display($ts) . ')';
                 }
-                $line .= ' | রেজিস্ট্রেশন: ' . $site . '/course-register?course_id=' . $id;
+                $line .= ' | রেজিস্ট্রেশন: ' . ref_url($site . '/course-register?course_id=' . $id, 'ai');
             } else {
                 $line .= ' | অবস্থা: ⏸️ এখন ভর্তি বন্ধ'
-                    . ' | আগ্রহ জানানোর ফর্ম: ' . $site . '/course-interest?course_id=' . $id;
+                    . ' | আগ্রহ জানানোর ফর্ম: ' . ref_url($site . '/course-interest?course_id=' . $id, 'ai');
             }
-            $line .= ' | বিস্তারিত: ' . item_share_url($r, 'course');
+            $line .= ' | বিস্তারিত: ' . ref_url(item_share_url($r, 'course'), 'ai'); // 🔗 গ-১১
             $lines[] = $line;
             if (count($lines) >= 20) { break; }
         }
@@ -884,6 +884,63 @@ function mai_call(PDO $db, array $messages, string $channel): array
     }
     return ['ok' => true, 'text' => $text, 'stop' => (string) ($data['stop_reason'] ?? ''), 'usage' => (array) ($data['usage'] ?? []),
             'model' => (string) ($data['model'] ?? $cfg['model']), 'error' => ''];
+}
+
+
+/**
+ * এক ডাকের সাধারণ AI-কল — নিজের system লেখা নিয়ে (এজেন্টের সারসংক্ষেপ, পোস্টের খসড়া)।
+ * চাবি/খরচ/লগ ফেসবুক AI-এরই (মাসিক সীমায় গোনা)। 🔴 চাবি কখনো এররে নয়।
+ * ফেরত: ['ok', 'text', 'error', 'cost']
+ */
+function mai_simple_call(PDO $db, string $model, string $system, string $user, int $maxTokens,
+                         string $logChannel, string $logRef, string $kind): array
+{
+    $cfg = mai_cfg();
+    $fail = fn(string $e) => ['ok' => false, 'text' => '', 'error' => $e, 'cost' => 0.0];
+    if ($cfg['key'] === '') { return $fail('AI-র চাবি (API key) বসানো হয়নি।'); }
+    if (!function_exists('curl_init')) { return $fail('সার্ভারে curl নেই।'); }
+    $body = [
+        'model'         => $model,
+        'max_tokens'    => $maxTokens,
+        'system'        => $system,
+        'messages'      => [['role' => 'user', 'content' => $user]],
+        'output_config' => ['effort' => 'low'],
+    ];
+    $ch = curl_init(mai_api_base() . '/v1/messages');
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => json_encode($body, JSON_UNESCAPED_UNICODE),
+        CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'x-api-key: ' . $cfg['key'], 'anthropic-version: ' . MAI_API_VERSION],
+        CURLOPT_TIMEOUT        => 90,
+        CURLOPT_CONNECTTIMEOUT => 10,
+    ]);
+    $resp = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $cerr = curl_error($ch);
+    curl_close($ch);
+
+    $r = ['usage' => [], 'model' => $model, 'error' => ''];
+    $data = is_string($resp) ? json_decode($resp, true) : null;
+    $text = '';
+    if ($resp === false) {
+        $r['error'] = 'AI-র সার্ভারে সংযোগ হয়নি (' . $cerr . ')';
+    } elseif ($status < 200 || $status >= 300 || !is_array($data) || ($data['type'] ?? '') === 'error') {
+        $msg = is_array($data) && isset($data['error']['message']) ? (string) $data['error']['message'] : ('HTTP ' . $status);
+        if ($status === 401) { $msg = 'চাবিটা (API key) সঠিক নয় বা বাতিল হয়েছে। ' . $msg; }
+        $r['error'] = meta_snippet(str_replace($cfg['key'], '***', $msg), 250);
+    } else {
+        $r['usage'] = (array) ($data['usage'] ?? []);
+        foreach ((array) ($data['content'] ?? []) as $b) {
+            if (($b['type'] ?? '') === 'text') { $text .= (string) ($b['text'] ?? ''); }
+        }
+        $text = trim($text);
+        if (($data['stop_reason'] ?? '') === 'refusal' || $text === '') { $r['error'] = 'AI কিছু লেখেনি।'; }
+    }
+    $ok = $r['error'] === '';
+    mai_log($db, $logChannel, $logChannel, $logRef, $kind, $r, $ok ? 'ok' : 'error');
+    $cost = round(mai_cost($model, $r['usage']), 6);
+    return $ok ? ['ok' => true, 'text' => $text, 'error' => '', 'cost' => $cost] : $fail($r['error']) + ['cost' => $cost];
 }
 
 function mai_log(PDO $db, string $channel, string $target, string $ref, string $kind, array $r, string $outcome): void

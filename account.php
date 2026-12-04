@@ -322,6 +322,36 @@ require __DIR__ . '/includes/site-header.php';
     </div>
     <?php endif; ?>
 
+    <?php
+    // 👥 রেফারেল লিংক (META-GROWTH গ-১২) — কোড র‍্যান্ডম; প্রিভিউ মোডে কিছু লেখা হয় না।
+    // 🔴 ছাড়ের কোনো প্রতিশ্রুতি এখানে নেই — ছাড় দেওয়া হলে অ্যাডমিন নিজে খাতায় বসান।
+    $myRef = ref_code_for_user($db, (int) $user['id'], !user_preview_active());
+    if ($myRef !== ''):
+        $myRefUrl = rtrim(SITE_URL, '/') . '/courses?r=' . $myRef;
+        $myRefMsg = 'শিশুদের জন্য সুন্দর কিছু কোর্স আছে, দেখে নিতে পারেন: ' . $myRefUrl;
+    ?>
+    <div class="bg-white rounded-2xl shadow p-5" id="acc-ref">
+        <h2 class="font-bold text-gray-900 mb-1 flex items-center gap-2"><i data-lucide="users" class="w-5 h-5 text-violet-500"></i> বন্ধুদের জানান</h2>
+        <p class="text-gray-400 text-xs mb-4">এটা আপনার নিজের লিংক — কেউ এই লিংক দিয়ে ভর্তি হলে আমরা জানতে পারব যে আপনি জানিয়েছেন। 💚</p>
+        <input type="text" readonly value="<?= e($myRefUrl) ?>" id="accRefUrl" style="width:100%;min-width:0;font-size:16px;padding:.55rem .8rem;border:1px solid #E5E7EB;border-radius:.75rem;background:#F9FAFB;margin-bottom:.75rem">
+        <div class="flex flex-wrap gap-2">
+            <button type="button" id="accRefCopy" class="inline-block bg-green-600 text-white font-bold px-5 py-2.5 rounded-xl text-sm">📋 লিংক কপি করুন</button>
+            <a href="https://wa.me/?text=<?= rawurlencode($myRefMsg) ?>" target="_blank" rel="noopener" class="inline-block bg-green-600 text-white font-bold px-5 py-2.5 rounded-xl text-sm">💬 WhatsApp-এ পাঠান</a>
+        </div>
+    </div>
+    <script>
+    (function () {
+        var b = document.getElementById('accRefCopy'), t = document.getElementById('accRefUrl');
+        if (!b || !t) { return; }
+        b.addEventListener('click', function () {
+            var done = function () { b.textContent = '✅ কপি হয়েছে'; setTimeout(function () { b.textContent = '📋 লিংক কপি করুন'; }, 2000); };
+            if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t.value).then(done, function () { t.select(); document.execCommand('copy'); done(); }); }
+            else { t.select(); document.execCommand('copy'); done(); }
+        });
+    })();
+    </script>
+    <?php endif; ?>
+
     <!-- 💳 পেমেন্ট জানিয়ে দেওয়ার তৃতীয় দরজা (অন্য দুটো: রেজিস্ট্রেশনের পরপরই `pay`,
          আর ফুটারের `payment` লিংক) — ইঞ্জিন একটাই, শুধু প্রবেশপথ আলাদা -->
     <div class="bg-white rounded-2xl shadow p-5">
