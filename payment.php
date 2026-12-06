@@ -19,6 +19,14 @@ unset($_SESSION['pay_result']);
 
 $waUrl = pclaim_whatsapp_url(['trxid' => $result['trxid'] ?? '']);
 
+// 🔗 যাচাই হলে গ্রুপের লিংক — দাবির রেজিস্ট্রেশন ধরে (গেট `pclaim_group_links()`-এ)
+$groupLinks = [];
+if (in_array((string) ($result['state'] ?? ''), ['verified', 'already'], true)) {
+    $gReg = pclaim_claim_reg($db, (int) ($result['claim_id'] ?? 0));
+    $groupLinks = $gReg ? pclaim_group_links($db, $gReg) : [];
+    if ($groupLinks) { pclaim_group_mark($db, (int) $gReg['id'], 'page'); }
+}
+
 $pageTitle       = 'পেমেন্ট জানিয়ে দিন';
 $pageDescription = 'বিকাশ/নগদে টাকা পাঠিয়ে থাকলে TrxID দিয়ে জানিয়ে দিন — আমরা মিলিয়ে দেখে নিশ্চিত করব।';
 $pageNoIndex     = true;   // 🔴 সার্চে আসার মতো পাতা নয়
@@ -36,7 +44,7 @@ require __DIR__ . '/includes/payment-ui.php';
         </p>
     </div>
 
-    <?= pay_result_box($result, $msgs, $waUrl, (int) ($result['claim_id'] ?? 0)) ?>
+    <?= pay_result_box($result, $msgs, $waUrl, (int) ($result['claim_id'] ?? 0), $groupLinks) ?>
 
     <div class="bg-white rounded-2xl shadow-lg overflow-hidden" style="border:1px solid rgb(var(--c-border));">
         <div class="h-1.5" style="background:linear-gradient(90deg, rgb(var(--c-deep)), rgb(var(--c-primary)), rgb(var(--c-primary-2)));"></div>

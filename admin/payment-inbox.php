@@ -139,6 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                ->execute(['n' => mb_substr($old === '' ? $note : $note . ' · ' . $old, 0, 500), 'id' => $id]);
 
             $db->commit();
+            pclaim_after_verified($db, (int) ($claim['registration_id'] ?? 0));   // 🔗 গ্রুপের লিংক (মেসেঞ্জার সুইচ চালু থাকলে)
             set_flash('success', 'দাবিটা "যাচাই হয়েছে" হিসেবে চিহ্নিত হলো। এখন অ্যাকশন ঘরে "💰 খাতায় বসান" বোতামটা চাপলেই টাকাটা অর্ডারের খাতায় ও আয়ে যাবে।');
         } catch (Throwable $e) {
             if ($db->inTransaction()) {

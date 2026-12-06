@@ -57,6 +57,14 @@ $waUrl = pclaim_whatsapp_url([
  *    নিরাপদ — আইডি অনুমান করে কেউ অন্যের কার্ড দেখতে পারবে না। */
 $card = reg_card_fetch($db, $regId);
 
+/* 🔗 টাকা যাচাই হলেই গ্রুপের লিংক (২০২৬-১২-০৬) — 🔴 এই স্থায়ী লিংকেও দেখায়,
+ *    নাহলে অভিভাবক হারিয়ে ফেলে আবার ফোন করতেন। চাবি আগেই যাচাই হয়েছে।
+ *    গেট একটাই জায়গায় — `pclaim_group_links()`। */
+$groupLinks = pclaim_group_links($db, $reg);
+if ($groupLinks) { pclaim_group_mark($db, $regId, 'page'); }
+$resState   = (string) ($result['state'] ?? '');
+$groupInBox = $groupLinks && in_array($resState, ['verified', 'already'], true);
+
 $pageTitle       = 'পেমেন্ট';
 $pageDescription = 'রেজিস্ট্রেশনের পেমেন্ট সম্পন্ন করুন ও TrxID দিয়ে যাচাই করে নিন।';
 $pageNoIndex     = true;   // 🔴 ব্যক্তিগত পাতা — গুগল যেন কখনো ইনডেক্স না করে
@@ -68,7 +76,11 @@ require __DIR__ . '/includes/payment-ui.php';
 
 <div class="max-w-xl mx-auto">
 
-    <?= pay_result_box($result, $msgs, $waUrl, (int) ($result['claim_id'] ?? 0)) ?>
+    <?= pay_result_box($result, $msgs, $waUrl, (int) ($result['claim_id'] ?? 0), $groupInBox ? $groupLinks : []) ?>
+
+    <?php if ($groupLinks && !$groupInBox): ?>
+        <?= pclaim_group_html($groupLinks, '✅ পেমেন্ট যাচাই হয়েছে — আপনার কোর্সের গ্রুপ') ?>
+    <?php endif; ?>
 
     <div class="bg-white rounded-2xl shadow-lg overflow-hidden" style="border:1px solid rgb(var(--c-border));">
         <div class="h-1.5" style="background:linear-gradient(90deg, rgb(var(--c-deep)), rgb(var(--c-primary)), rgb(var(--c-primary-2)));"></div>

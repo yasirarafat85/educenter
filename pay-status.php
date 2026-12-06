@@ -18,5 +18,17 @@ if ($id <= 0 || !pclaim_token_valid($id, $k)) {
     exit;
 }
 
-$state = pclaim_state(get_db(), $id);
-echo json_encode(['ok' => true, 'state' => $state]);
+$db    = get_db();
+$state = pclaim_state($db, $id);
+$out   = ['ok' => true, 'state' => $state];
+/* 🔗 যাচাই হলে গ্রুপের লিংক (২০২৬-১২-০৬) — 🔴 চাবিটা এই দাবিরই (HMAC), আর লিংক
+ *    শুধু ঐ দাবির রেজিস্ট্রেশনের কোর্স-ব্যাচের, গেট `pclaim_group_links()`-এ। */
+if ($state === 'verified') {
+    $reg = pclaim_claim_reg($db, $id);
+    $links = $reg ? pclaim_group_links($db, $reg) : [];
+    if ($links) {
+        $out['groups'] = $links;
+        pclaim_group_mark($db, (int) $reg['id'], 'page');
+    }
+}
+echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

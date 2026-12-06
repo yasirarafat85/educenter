@@ -406,6 +406,8 @@ CREATE TABLE registrations (
     fb_group_at DATETIME NULL,                     -- ফেসবুক গ্রুপ টিক কখন
     msgr_group_by VARCHAR(50) NOT NULL DEFAULT '', -- মেসেঞ্জার গ্রুপ টিক কে দিয়েছে
     msgr_group_at DATETIME NULL,                   -- মেসেঞ্জার গ্রুপ টিক কখন
+    group_link_at DATETIME NULL,                   -- অভিভাবক প্রথম কবে গ্রুপের লিংক পেলেন (টাকা যাচাইয়ের পর)
+    group_link_via VARCHAR(12) NULL,               -- page / messenger
     income_approved TINYINT(1) NOT NULL DEFAULT 0, -- এই অর্ডার থেকে আয় হিসেবে অনুমোদন করা হয়েছে কিনা (income টেবিলে ডুপ্লিকেট এন্ট্রি ঠেকাতে)
     income_amount DECIMAL(10,2) NULL,               -- অনুমোদনের সময় যে পরিমাণ আয় ধরা হয়েছিল
     due_amount DECIMAL(10,2) NOT NULL DEFAULT 0,   -- এখনো কত টাকা বাকি (তালিকা থেকে অ্যাডমিন লেখেন; 🔴 আয়ের হিসাব ছোঁয় না — শুধু স্মরণ/ট্র্যাকিং)

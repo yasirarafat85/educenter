@@ -106,6 +106,8 @@ function pclaim_post_one(PDO $db, int $claimId, float $amount, bool $alsoConfirm
     }
 
     $incAfter = (float) $db->query('SELECT COALESCE(SUM(amount), 0) s FROM income')->fetch()['s'];
+    // 🔗 খাতায় বসার পর গ্রুপের লিংক (গেট 'regfee' হলে এখনই পেরোয়) — কখনো ভাঙে না
+    pclaim_after_verified($db, $regId);
     return [
         'ok' => true, 'code' => '', 'err' => '', 'amount' => $amount,
         'confirmed' => $didConfirm, 'incBefore' => $incBefore, 'incAfter' => $incAfter,

@@ -1543,6 +1543,14 @@ function reg_group_cell(array $row, string $currentListUrl): void
         <?php
     }
     echo '</div>';
+    // 🔗 টাকা যাচাইয়ের পর লিংক পেয়েছেন, অথচ এখনো কোনো টিক নেই — তখনই শুধু ফোন করতে হবে
+    if (!empty($row['group_link_at']) && empty($row['fb_group_added']) && empty($row['messenger_group_added'])) {
+        $glTs   = strtotime((string) $row['group_link_at']);
+        $glDays = $glTs ? max(0, (int) floor((time() - $glTs) / 86400)) : 0;
+        $glVia  = ($row['group_link_via'] ?? '') === 'messenger' ? 'মেসেঞ্জারে' : 'পেমেন্ট পাতায়';
+        echo '<div class="text-[10px] text-amber-700 mt-0.5" title="' . e('প্রথম লিংক পেয়েছেন: ' . (string) $row['group_link_at']) . '">🔗 লিংক পেয়েছেন '
+            . ($glDays === 0 ? 'আজ' : $glDays . ' দিন আগে') . ' (' . e($glVia) . ')</div>';
+    }
     // 🧩 কে টিক দিল (মাইগ্রেশনের পরে) — ছোট করে প্রথম যেটা পাওয়া যায়
     foreach ($toggles as $t) {
         if (!empty($row[$t['column']]) && (string) ($row[$t['by']] ?? '') !== '') {

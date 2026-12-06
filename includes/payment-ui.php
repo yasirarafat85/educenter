@@ -8,7 +8,7 @@
  * ════════════════════════════════════════════════════════════════════════════ */
 
 // ফলাফলের বাক্স — তিন রকম অবস্থা, প্রতিটাতে কী করতে হবে বলা থাকে
-function pay_result_box(?array $result, array $msgs, string $waUrl, int $claimId = 0): string
+function pay_result_box(?array $result, array $msgs, string $waUrl, int $claimId = 0, array $groupLinks = []): string
 {
     if (!$result || empty($result['state'])) {
         return '';
@@ -41,6 +41,12 @@ function pay_result_box(?array $result, array $msgs, string $waUrl, int $claimId
     }
     $h .= '>';
     $h .= '<p class="pay-res-t">' . e($text) . '</p>';
+
+    /* 🔗 টাকা যাচাই হলেই গ্রুপের লিংক (২০২৬-১২-০৬) — 🔴 শুধু সফল দুই অবস্থায়;
+     *    লিংকগুলো কলার `pclaim_group_links()` থেকে আনে (গেট ঐ একটা ফাংশনেই) */
+    if (($state === 'verified' || $state === 'already') && $groupLinks) {
+        $h .= pclaim_group_html($groupLinks);
+    }
 
     // 🔴 সফল অবস্থায় (যাচাই হয়েছে / আগেই হয়েছে) WhatsApp বোতাম বা বাড়তি
     //    লেখা দেখানো হয় না — শুধু "মেলেনি" ধরনের অবস্থায়
@@ -186,12 +192,29 @@ function pay_scripts_html(): string
     // 🔴 সময়টা ইচ্ছাকৃত: অভিভাবককে অনির্দিষ্টকাল "অপেক্ষা করুন" দেখানো হবে না,
     //    ৪৫ সেকেন্ডের মধ্যেই স্পষ্ট উত্তর ও WhatsApp-এর পথ (ইউজারের চাওয়া)।
     var left = 11;
-    var ok = function () {
+    var ok = function (groups) {
       box.style.color = '#065f46'; box.style.background = '#ecfdf5'; box.style.borderColor = '#a7f3d0';
       var t = box.querySelector('.pay-res-t');
       if (t) { t.textContent = box.getAttribute('data-pay-ok') || 'পেমেন্ট যাচাই হয়েছে।'; }
       box.querySelectorAll('.pay-res-x, .pay-wa, .pay-why').forEach(function (el) { el.remove(); });
       box.removeAttribute('data-pay-watch');
+      // 🔗 গ্রুপের লিংক (সার্ভার গেট পেরোলে তবেই পাঠায়) — 🔴 শুধু http/https, লেখা textContent দিয়ে
+      if (groups && groups.length && !box.querySelector('.pay-grp')) {
+        var g = document.createElement('div'); g.className = 'pay-grp';
+        var gt = document.createElement('p'); gt.className = 'pay-grp-t'; gt.textContent = '🎉 পেমেন্ট যাচাই হয়েছে — এখন গ্রুপে যোগ দিন'; g.appendChild(gt);
+        var gb = document.createElement('div'); gb.className = 'pay-grp-b';
+        groups.forEach(function (l) {
+          if (!l || !/^https?:\/\//i.test(l.url || '')) { return; }
+          var a = document.createElement('a');
+          a.className = 'pay-grp-a ' + (l.kind === 'fb' ? 'pay-grp-fb' : 'pay-grp-ms');
+          a.href = l.url; a.target = '_blank'; a.rel = 'noopener';
+          a.textContent = (l.kind === 'fb' ? '👥 ' : '💬 ') + (l.label || '');
+          gb.appendChild(a);
+        });
+        g.appendChild(gb);
+        var gn = document.createElement('p'); gn.className = 'pay-grp-n'; gn.textContent = 'গ্রুপে অনুরোধ পাঠালে আমরা যাচাই করে যোগ করে নেব। এই পাতার লিংকটা সেভ করে রাখলে পরে আবার পাবেন।'; g.appendChild(gn);
+        if (gb.children.length) { box.appendChild(g); }
+      }
     };
     // ⚠️ সময় শেষ — কী কী কারণে হতে পারে সেটা বলা হয়
     // 🔴 কোন কারণটা আসল সেটা **কখনো** বলা হয় না: তাহলে "এই TrxID আমাদের
@@ -217,7 +240,7 @@ function pay_scripts_html(): string
       fetch('pay-status.php?c=' + encodeURIComponent(id) + '&k=' + encodeURIComponent(key), { cache: 'no-store' })
         .then(function (r) { return r.json(); })
         .then(function (j) {
-          if (j && j.ok && (j.state === 'verified' || j.state === 'posted')) { ok(); }
+          if (j && j.ok && (j.state === 'verified' || j.state === 'posted')) { ok(j.groups || []); }
           else { setTimeout(tick, 4000); }
         })
         .catch(function () { setTimeout(tick, 4000); });

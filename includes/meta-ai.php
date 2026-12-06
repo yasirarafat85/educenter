@@ -287,6 +287,8 @@ function mai_thread_messages(array $rows): array
     foreach ($rows as $r) {
         $role = ($r['direction'] ?? '') === 'in' ? 'user' : 'assistant';
         $txt = trim((string) ($r['text'] ?? ''));
+        // 🔴 গ্রুপের লিংক কখনো AI-এর প্রম্পটে নয় (টাকা যাচাইয়ের পর পাঠানো মেসেজ)
+        if (($r['source'] ?? '') === 'group') { $txt = '[পেমেন্ট যাচাইয়ের পর গ্রুপের লিংক পাঠানো হয়েছে]'; }
         if ($txt === '') {
             $lbl = meta_attach_label((array) json_decode((string) ($r['attach_json'] ?? ''), true));
             $txt = $lbl !== '' ? '[' . $lbl . ']' : '';

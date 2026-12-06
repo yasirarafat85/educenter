@@ -449,7 +449,12 @@ function pclaim_submit(PDO $db, array $in): array
          * 🔴 এই বার্তায় টাকার অঙ্ক/কোর্সের নাম/তারিখ কিছুই যায় না — অন্য নম্বর
          *    থেকে দিলেও একই লেখা, তাই TrxID-অনুসন্ধানে বাড়তি কিছু জানা যায় না। */
         if ($done) {
-            return ['state' => 'already', 'message' => $msg['already'], 'claim_id' => 0];
+            /* 🔗 গ্রুপের লিংক দেখাতে দাবির id লাগে — 🔴 কিন্তু শুধু যখন একই মানুষ
+             *    (দাবির নম্বর বা ঐ রেজিস্ট্রেশনের নম্বর মেলে); নাহলে অন্যের TrxID
+             *    জানা কেউ অন্যের কোর্সের গ্রুপ-লিংক পেয়ে যেত। বার্তা দুই ক্ষেত্রেই এক। */
+            $same = bd_phone_canonical((string) $prev['phone']) === $phone
+                || ((int) ($prev['registration_id'] ?? 0) > 0 && (int) $prev['registration_id'] === (int) $reg['id']);
+            return ['state' => 'already', 'message' => $msg['already'], 'claim_id' => $same ? (int) $prev['id'] : 0];
         }
         // এখনো অপেক্ষমাণ — একই ফোন হলে অবস্থাটাই জানানো হয় (পোলিং আবার চালু হয়)
         if (bd_phone_canonical((string) $prev['phone']) === $phone) {
@@ -488,6 +493,7 @@ function pclaim_submit(PDO $db, array $in): array
         pclaim_link($db, $claimId, $sms, $verdict);
         if ($verdict['ok']) {
             pclaim_maybe_confirm($db, $reg, $claimId);
+            pclaim_after_verified($db, (int) $reg['id']);
             return ['state' => 'verified', 'message' => $msg['verified'], 'claim_id' => $claimId];
         }
     }
@@ -520,6 +526,263 @@ function pclaim_maybe_confirm(PDO $db, array $reg, int $claimId): bool
         return true;
     } catch (Throwable $e) {
         return false;
+    }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * 🔗 টাকা যাচাই হলেই গ্রুপের লিংক  (২০২৬-১২-০৬, AUTOMATION-PLAN ধাপ ১ / META-GROWTH ঘ-১৩)
+ *
+ * 🔑 TrxID যাচাই হওয়াটাই টাকা আসার প্রমাণ — তাই এখন লিংকটা অভিভাবক নিজেই পান:
+ *    (১) পেমেন্টের ফলাফলের বাক্সে (verified/already), (২) স্থায়ী পেমেন্ট লিংকে
+ *    (`pay?r=..&k=..`), (৩) চাইলে মেসেঞ্জারে (সুইচ, ডিফল্ট বন্ধ)।
+ *
+ * 🔴🔴 গেট-যাচাই **একটাই ফাংশনে** — `pclaim_group_links()`। দুই জায়গায় দুই শর্ত
+ *      রাখলে একদিকে লিংক দেখাত অন্যদিকে না।
+ * 🔴 শুধু ঐ রেজিস্ট্রেশনের নিজের কোর্স-ব্যাচের লিংক — রেজিস্ট্রেশন ধরে DB থেকে,
+ *    কখনো GET/POST থেকে নয়।
+ * 🔴 "করণীয়" বাক্সে (`after_reg_steps_html()`) লিংক বসে না — ওটা সবাই দেখে।
+ * 🔴 গ্রুপের লিংক কখনো AI-এর প্রম্পটে নয় (`mai_thread_messages()` source='group'
+ *    সারির লেখা ঢেকে দেয়)।
+ * 🔴 টাকা/খাতা/আয় কিছুই ছোঁয় না।
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+/** গেট: 'any' (যেকোনো যাচাই হওয়া পেমেন্ট, ডিফল্ট) · 'regfee' (রেজি ফি পুরোটা খাতায় জমা) · 'off' */
+function pclaim_group_gate(): string
+{
+    $g = strtolower(trim((string) get_setting('pay_group_gate')));
+    if ($g === 'off' || $g === '0') { return 'off'; }
+    return $g === 'regfee' ? 'regfee' : 'any';
+}
+
+/** শুধু http/https লিংক (অ্যাডমিনের লেখা হলেও — `javascript:` জাতীয় কিছু যেন বোতামে না বসে) */
+function pclaim_safe_url(string $u): string
+{
+    $u = trim($u);
+    if ($u === '' || preg_match('/[\s<>"\'\x00-\x1F]/', $u)) { return ''; }
+    $scheme = strtolower((string) parse_url($u, PHP_URL_SCHEME));
+    $host   = (string) parse_url($u, PHP_URL_HOST);
+    return (in_array($scheme, ['http', 'https'], true) && $host !== '') ? $u : '';
+}
+
+/** গেটের শর্ত পূরণ হয়েছে কিনা (বিশুদ্ধ নয় — DB পড়ে) */
+function pclaim_group_gate_passed(PDO $db, array $reg, string $gate): bool
+{
+    $rid = (int) ($reg['id'] ?? 0);
+    if ($rid <= 0 || $gate === 'off') { return false; }
+
+    // ধাপ ক — যেকোনো যাচাই হওয়া (বা খাতায় বসানো) পেমেন্ট
+    $verified = false;
+    try {
+        $st = $db->prepare("SELECT 1 FROM payment_claims WHERE registration_id = :r AND status IN ('verified','posted') LIMIT 1");
+        $st->execute(['r' => $rid]);
+        $verified = (bool) $st->fetchColumn();
+    } catch (Throwable $e) {
+        $verified = false;
+    }
+    if ($gate === 'any') { return $verified; }
+
+    // ধাপ খ — রেজি ফি-র প্রতিটা (বাদ না দেওয়া) কিস্তি খাতায় পুরো জমা
+    require_once dirname(__DIR__) . '/admin/includes/payments.php';
+    try {
+        $rows = pay_fetch_many($db, [$rid])[$rid] ?? [];
+    } catch (Throwable $e) {
+        return false;
+    }
+    $regRows = array_values(array_filter($rows, static fn($r) => ($r['kind'] ?? '') === 'registration' && !pay_is_skipped($r)));
+    if (!$regRows) {
+        // রেজি ফি-র কিস্তিই নেই (শুধু মাসিক/এককালীন ছক) → প্রথম কিস্তিটা পুরো জমা হলেই
+        $live = array_values(array_filter($rows, static fn($r) => !pay_is_skipped($r) && pay_net($r) > 0.009));
+        if (!$live) { return false; }
+        $regRows = [$live[0]];
+    }
+    foreach ($regRows as $r) {
+        if ((float) ($r['amount_paid'] ?? 0) + 0.009 < pay_net($r)) { return false; }
+    }
+    return true;
+}
+
+/**
+ * এই রেজিস্ট্রেশনের গ্রুপ-লিংক — গেট পেরোলে তবেই।
+ * ফেরে [['kind' => 'fb'|'ms', 'url' => …, 'label' => …], …] — না পেরোলে/লিংক না থাকলে []
+ */
+function pclaim_group_links(PDO $db, array $reg): array
+{
+    if (($reg['type'] ?? '') !== 'course' || ($reg['status'] ?? '') === 'cancelled') { return []; }
+    $gate = pclaim_group_gate();
+    if (!pclaim_group_gate_passed($db, $reg, $gate)) { return []; }
+    try {
+        $st = $db->prepare('SELECT fb_group_url, messenger_group_url FROM course_batches WHERE id = :id LIMIT 1');
+        $st->execute(['id' => (int) ($reg['item_id'] ?? 0)]);
+        $b = $st->fetch();
+    } catch (Throwable $e) {
+        $b = null;
+    }
+    if (!$b) { return []; }
+    $out = [];
+    $fb = pclaim_safe_url((string) ($b['fb_group_url'] ?? ''));
+    $ms = pclaim_safe_url((string) ($b['messenger_group_url'] ?? ''));
+    if ($fb !== '') { $out[] = ['kind' => 'fb', 'url' => $fb, 'label' => 'ফেসবুক গ্রুপে যোগ দিন']; }
+    if ($ms !== '') { $out[] = ['kind' => 'ms', 'url' => $ms, 'label' => 'মেসেঞ্জার গ্রুপে যোগ দিন']; }
+    return $out;
+}
+
+/** দাবি ধরে রেজিস্ট্রেশন (দাবিটা যাচাই হওয়া হলে তবেই) */
+function pclaim_claim_reg(PDO $db, int $claimId): ?array
+{
+    if ($claimId <= 0) { return null; }
+    try {
+        $st = $db->prepare("SELECT r.* FROM payment_claims c JOIN registrations r ON r.id = c.registration_id
+                            WHERE c.id = :id AND c.status IN ('verified','posted') LIMIT 1");
+        $st->execute(['id' => $claimId]);
+        return $st->fetch() ?: null;
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+/** "লিংক পেয়েছেন" — প্রথমবারের সময়টা রেজিস্ট্রেশনে (মাইগ্রেশনের আগে চুপচাপ বাদ) */
+function pclaim_group_mark(PDO $db, int $regId, string $via): void
+{
+    if ($regId <= 0 || !db_has_column($db, 'registrations', 'group_link_at')) { return; }
+    try {
+        $db->prepare('UPDATE registrations SET group_link_at = NOW(), group_link_via = :v
+                      WHERE id = :id AND group_link_at IS NULL')
+           ->execute(['v' => mb_substr($via, 0, 12), 'id' => $regId]);
+    } catch (Throwable $e) {
+        // রেকর্ড না হলেও লিংক দেখানো আটকায় না
+    }
+}
+
+/** বোতামের মার্কআপ — 🔴 শুধু পেমেন্টের ফলাফল/স্থায়ী লিংকে; কার্ডের (`#confirmation-card`) ভেতরে কখনো নয় */
+function pclaim_group_html(array $links, string $title = ''): string
+{
+    if (!$links) { return ''; }
+    $h = '<div class="pay-grp">';
+    $h .= '<p class="pay-grp-t">' . e($title !== '' ? $title : '🎉 পেমেন্ট যাচাই হয়েছে — এখন গ্রুপে যোগ দিন') . '</p>';
+    $h .= '<div class="pay-grp-b">';
+    foreach ($links as $l) {
+        $cls = $l['kind'] === 'fb' ? 'pay-grp-fb' : 'pay-grp-ms';
+        $h .= '<a class="pay-grp-a ' . $cls . '" href="' . e($l['url']) . '" target="_blank" rel="noopener">'
+            . ($l['kind'] === 'fb' ? '👥 ' : '💬 ') . e($l['label']) . '</a>';
+    }
+    $h .= '</div>';
+    $h .= '<p class="pay-grp-n">গ্রুপে অনুরোধ পাঠালে আমরা যাচাই করে যোগ করে নেব। এই পাতার লিংকটা সেভ করে রাখলে পরে আবার পাবেন।</p>';
+    $h .= '</div>';
+    return $h;
+}
+
+/* ── 💬 মেসেঞ্জারেও লিংক (সুইচ `pay_group_messenger` = '1', ডিফল্ট বন্ধ) ─────────
+ *
+ * 🔴 শর্ত (সবগুলো): গেট পেরিয়েছে · এই রেজিস্ট্রেশনের নম্বর (মা/নিজের বা বাবার)
+ *    ঠিক **একজন** মেসেঞ্জার-কন্টাক্ট নিজের মেসেজে লিখেছেন (দুজন হলে কাউকেই নয়) ·
+ *    ঐ কন্টাক্টের ২৪ ঘণ্টার জানালা খোলা (`meta_send_message()` নিজেও তাজা দেখে) ·
+ *    এই রেজিস্ট্রেশনে আগে পাঠানো হয়নি (`meta_auto_log` channel 'group', target 'reg:<id>',
+ *    🔴 পাঠানোর **আগে** লগ বসে — দুই প্রসেস একসাথে এলেও একবারই)।
+ * 🔴 কিছু না মিললে চুপচাপ বাদ — লিংক তো পেমেন্ট পাতাতেই আছে।
+ */
+function pclaim_group_messenger_on(): bool
+{
+    return get_setting('pay_group_messenger') === '1';
+}
+
+function pclaim_group_messenger_text(array $reg, array $links): string
+{
+    $lines = ['✅ আপনার পেমেন্ট যাচাই হয়েছে (রেফারেন্স #' . (int) $reg['id']
+        . (($reg['item_title'] ?? '') !== '' ? ', ' . $reg['item_title'] : '') . ')।', '', 'গ্রুপে যোগ দিন:'];
+    foreach ($links as $l) {
+        $lines[] = ($l['kind'] === 'fb' ? '👥 ফেসবুক গ্রুপ: ' : '💬 মেসেঞ্জার গ্রুপ: ') . $l['url'];
+    }
+    $lines[] = '';
+    $lines[] = 'অনুরোধ পাঠালে আমরা যাচাই করে যোগ করে নেব।';
+    return implode("\n", $lines);
+}
+
+/** ফেরে: 'sent' | 'off' | 'gate' | 'nomatch' | 'many' | 'closed' | 'done' | 'error' */
+function pclaim_group_messenger(PDO $db, array $reg): string
+{
+    if (!pclaim_group_messenger_on()) { return 'off'; }
+    $metaFile = __DIR__ . '/meta.php';
+    if (!is_file($metaFile)) { return 'off'; }
+    require_once $metaFile;
+    if (!function_exists('meta_ready') || !meta_ready($db) || !meta_configured() || !meta_feature_on()) { return 'off'; }
+    if (!db_has_table($db, 'meta_auto_log')) { return 'off'; }   // একবারই পাঠানোর তালা এই টেবিলে
+
+    $links = pclaim_group_links($db, $reg);
+    if (!$links) { return 'gate'; }
+
+    $rid = (int) $reg['id'];
+    $target = 'reg:' . $rid;
+    try {
+        $st = $db->prepare("SELECT 1 FROM meta_auto_log WHERE channel = 'group' AND target = :t LIMIT 1");
+        $st->execute(['t' => $target]);
+        if ($st->fetchColumn()) { return 'done'; }
+    } catch (Throwable $e) {
+        return 'error';
+    }
+
+    $want = [];
+    foreach ([(string) ($reg['phone'] ?? ''), (string) ($reg['father_mobile'] ?? '')] as $p) {
+        $k = phone_last10($p);
+        if (strlen($k) === 10) { $want[$k] = true; }
+    }
+    if (!$want) { return 'nomatch'; }
+
+    // শুধু শেষ ২৪ ঘণ্টায় লিখেছেন এমন কন্টাক্ট (জানালা খোলা) — ছোট তালিকা
+    $since = date('Y-m-d H:i:s', time() - META_REPLY_WINDOW_HOURS * 3600);
+    try {
+        $st = $db->prepare('SELECT * FROM meta_contacts WHERE last_in_at >= :s ORDER BY last_in_at DESC LIMIT 300');
+        $st->execute(['s' => $since]);
+        $contacts = $st->fetchAll();
+    } catch (Throwable $e) {
+        return 'error';
+    }
+    $hits = [];
+    foreach ($contacts as $c) {
+        foreach (mgr_contact_phones($db, (int) $c['id']) as $ph) {
+            if (isset($want[phone_last10($ph)])) { $hits[] = $c; break; }
+        }
+    }
+    if (!$hits) { return 'nomatch'; }
+    if (count($hits) > 1) { return 'many'; }
+    $contact = $hits[0];
+    if (!meta_contact_window_open($db, $contact)) { return 'closed'; }
+
+    // 🔴 আগে লগ বসে (তালা) — দুইবার পাঠানো ঠেকাতে; ব্যর্থ হলে সারিটা ok=0 থাকে, আবার চেষ্টা হয় না
+    try {
+        $ins = $db->prepare("INSERT INTO meta_auto_log (rule_id, channel, target, ok, error, sent_at)
+                             SELECT NULL, 'group', :t, 0, NULL, NOW() FROM DUAL
+                             WHERE NOT EXISTS (SELECT 1 FROM meta_auto_log WHERE channel = 'group' AND target = :t2)");
+        $ins->execute(['t' => $target, 't2' => $target]);
+        if ($ins->rowCount() < 1) { return 'done'; }
+        $logId = (int) $db->lastInsertId();
+    } catch (Throwable $e) {
+        return 'error';
+    }
+    $res = meta_send_message($db, $contact, pclaim_group_messenger_text($reg, $links), '🔗 গ্রুপ লিংক', 'group');
+    try {
+        $db->prepare('UPDATE meta_auto_log SET ok = :o, error = :e WHERE id = :id')
+           ->execute(['o' => !empty($res['ok']) ? 1 : 0, 'e' => empty($res['ok']) ? mb_substr((string) ($res['error'] ?? ''), 0, 250) : null, 'id' => $logId]);
+    } catch (Throwable $e) {
+        // লগ হালনাগাদ না হলেও চলে
+    }
+    if (!empty($res['ok'])) {
+        pclaim_group_mark($db, $rid, 'messenger');
+        return 'sent';
+    }
+    return 'error';
+}
+
+/** যাচাই/খাতায় বসানোর পরের এক জায়গা — 🔴 কখনো যাচাই বা টাকার কাজ ভাঙে না */
+function pclaim_after_verified(PDO $db, int $regId): void
+{
+    if ($regId <= 0) { return; }
+    try {
+        $st = $db->prepare('SELECT * FROM registrations WHERE id = :id LIMIT 1');
+        $st->execute(['id' => $regId]);
+        $reg = $st->fetch();
+        if ($reg) { pclaim_group_messenger($db, $reg); }
+    } catch (Throwable $e) {
+        error_log('pclaim_after_verified: ' . $e->getMessage());
     }
 }
 
@@ -559,6 +822,7 @@ function pclaim_rematch(PDO $db, ?string $trxNorm = null): int
                 $reg = $r->fetch();
                 if ($reg) {
                     pclaim_maybe_confirm($db, $reg, (int) $claim['id']);
+                    pclaim_after_verified($db, (int) $reg['id']);
                 }
             }
             $done++;

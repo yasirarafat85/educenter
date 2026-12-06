@@ -1070,6 +1070,16 @@ a.pg-link:hover { background: rgb(var(--c-tint)); transform: translateY(-1px); }
 .pay-res{border:1px solid;border-radius:16px;padding:16px 18px;margin-bottom:18px}
 .pay-res-t{font-weight:800;font-size:15px;line-height:1.75;margin:0}
 .pay-res-x{font-size:13px;line-height:1.75;margin:8px 0 0;opacity:.9}
+.pay-grp{margin:12px 0 0;padding:14px;border-radius:14px;background:#fff;border:1px solid #a7f3d0;color:#065f46;margin-bottom:18px}
+.pay-res .pay-grp{margin-bottom:0}
+.pay-grp-t{font-weight:800;font-size:15px;line-height:1.7;margin:0 0 10px}
+.pay-grp-b{display:grid;gap:8px}
+@media (min-width:480px){.pay-grp-b{grid-template-columns:repeat(auto-fit,minmax(0,1fr))}}
+.pay-grp-a{display:flex;align-items:center;justify-content:center;min-height:46px;padding:10px 12px;border-radius:12px;color:#fff;font-weight:800;font-size:15px;text-align:center;text-decoration:none;line-height:1.4;word-break:break-word}
+.pay-grp-fb{background:#1877F2}
+.pay-grp-ms{background:#7B3FE4}
+.pay-grp-a:hover{filter:brightness(1.08)}
+.pay-grp-n{font-size:12.5px;line-height:1.7;margin:10px 0 0;color:#374151}
 /* ⏱️ "কেন মেলেনি" — সময় শেষে JS বসায় (includes/payment-ui.php) */
 .pay-why{font-size:13px;line-height:1.75;margin:10px 0 0;padding-left:20px;opacity:.95}
 .pay-why li{margin-top:4px}
