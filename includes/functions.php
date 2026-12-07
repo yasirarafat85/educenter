@@ -1377,12 +1377,14 @@ function age_chips_script(): string
         if (!row || !prev || !next) return;
         function upd() {
             var over = row.scrollWidth > row.clientWidth + 2;
-            prev.hidden = !over || row.scrollLeft < 4;
-            next.hidden = !over || row.scrollLeft + row.clientWidth >= row.scrollWidth - 4;
+            // উপচে পড়লে দুটো তীরই থাকে (শুরু/শেষে শুধু ঝাপসা) — লুকালে সারির চওড়া বদলে চিপের মাপ নড়ত
+            prev.hidden = next.hidden = !over;
+            prev.disabled = row.scrollLeft < 4;
+            next.disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 4;
             wrap.classList.toggle('age-over', over);
         }
-        prev.addEventListener('click', function () { row.scrollBy({ left: -row.clientWidth * 0.7, behavior: 'smooth' }); });
-        next.addEventListener('click', function () { row.scrollBy({ left: row.clientWidth * 0.7, behavior: 'smooth' }); });
+        prev.addEventListener('click', function () { row.scrollBy({ left: -(row.clientWidth + 8), behavior: 'smooth' }); });
+        next.addEventListener('click', function () { row.scrollBy({ left: row.clientWidth + 8, behavior: 'smooth' }); });
         row.addEventListener('scroll', upd, { passive: true });
         window.addEventListener('resize', upd);
         upd();

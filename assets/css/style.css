@@ -1342,6 +1342,12 @@ a.pg-link:hover { background: rgb(var(--c-tint)); transform: translateY(-1px); }
 .age-chip.on { background: rgb(var(--c-primary)); border-color: rgb(var(--c-primary)); color: #fff; }
 .age-arrow { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 9999px; border: 2px solid rgb(var(--c-primary)); background: #fff; color: rgb(var(--c-deep)); font-size: 22px; font-weight: 800; line-height: 1; cursor: pointer; font-family: inherit; }
 .age-arrow[hidden] { display: none; }
+.age-arrow:disabled { opacity: .3; cursor: default; }
+/* ফোনে একবারে ঠিক দুটো পুরো চিপ — অর্ধেক কাটা চিপ নয়; তীর চাপলে পরের দুটো (২০২৬-১২-০৭) */
+@media screen and (max-width: 767px) {
+  .age-scroll.age-over .age-chips { scroll-snap-type: x mandatory; gap: 8px; padding: 2px 0 6px; }
+  .age-scroll.age-over .age-chip { flex: 0 0 calc((100% - 8px) / 2); justify-content: center; padding: 8px 6px; scroll-snap-align: start; }
+}
 .age-hint { margin: 6px 0 0; text-align: center; font-size: 13px; color: #4b5563; }
 .age-empty { text-align: center; color: #4b5563; margin: 8px 0 24px; }
 .age-empty button { color: rgb(var(--c-deep)); font-weight: 700; text-decoration: underline; background: none; border: 0; cursor: pointer; font: inherit; }
