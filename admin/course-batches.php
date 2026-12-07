@@ -94,6 +94,13 @@ foreach (['tuition_split_mode' => 'migrate-payment-split.sql',
         unset($batchFields[$bfCol]);
     }
 }
+// 👶 কলাম এখনো পূর্ণসংখ্যা হলে (migrate-course-age-half.sql চলেনি) ঘরের নিচেই আগে থেকে বলে দিই —
+// নাহলে 3.5 লিখে সেভ করলে 4 হয়ে যায় আর কেন হলো বোঝা যায় না।
+if (isset($batchFields['age_min']) && !course_age_decimal_ready($db)) {
+    $batchFields['age_min']['help'] = '⚠️ এখন দশমিক (3.5) রাখা যাবে না — পূর্ণ সংখ্যায় বসবে (3.5 → 4)। '
+        . 'phpMyAdmin-এ database/migrate-course-age-half.sql চালালে দশমিক চলবে (সেটিংস → সিস্টেম চেক-এও দেখা যায়)। '
+        . $batchFields['age_min']['help'];
+}
 
 // গ্রুপ অনুযায়ী ফিল্ড সাজানো (উপরের unset-গুলোর **পরে**, নাহলে না-থাকা কলামও গ্রুপে ঢুকত)
 $groupedFields = array_fill_keys(array_keys($batchGroups), []);
@@ -160,12 +167,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'save') {
             // 👶 খালি/অবৈধ = NULL (TINYINT ঘরে '' দিলে strict মোডে সেভ ভাঙত), 0..18
             $ageV = course_age_num($_POST[$key] ?? '');
             // migrate-course-age-half.sql না চললে কলাম পূর্ণসংখ্যা — MySQL নীরবে গোল করত।
-            // তাই নিজে গোল করি (থেকে = নিচে, পর্যন্ত = উপরে — সীমা চওড়া হয়, কেউ বাদ পড়ে না) আর জানাই।
+            // তাই নিজে গোল করি আর জানাই। 🔴 থেকে = উপরে, পর্যন্ত = নিচে (২০২৬-১২-০৭, ইউজারের কথা:
+            // "৩.৫ থেকে করা কোর্স ৩ বছরে দেখালে ভেজাল") — সীমা সরু হয়, কম বয়সী শিশু ভুল কোর্সে যায় না।
             if ($ageV !== null && floor($ageV) != $ageV && !course_age_decimal_ready($db)) {
-                $ageV = $key === 'age_min' ? floor($ageV) : ceil($ageV);
+                $ageV = $key === 'age_min' ? ceil($ageV) : floor($ageV);
                 $ageRounded = true;
             }
             $columns[$key] = $ageV;
+            // গোল করার পর থেকে > পর্যন্ত হলে (যেমন 3.5–3.8 → 4–3) পর্যন্ত = থেকে
+            if ($key === 'age_max' && $ageV !== null && isset($columns['age_min']) && $columns['age_min'] !== null && $columns['age_min'] > $ageV) {
+                $columns['age_max'] = $columns['age_min'];
+            }
             continue;
         }
         $val = trim($_POST[$key] ?? '');
@@ -210,7 +222,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'save') {
     }
 
     if (!empty($ageRounded)) {
-        set_flash('error', 'ব্যাচ সেভ হয়েছে, কিন্তু বয়সের দশমিক (যেমন 3.5 / 3.8) রাখা যায়নি — পূর্ণ সংখ্যায় বসানো হয়েছে। আগে phpMyAdmin-এ database/migrate-course-age-half.sql চালান, তারপর আবার 3.5 লিখে সেভ করুন।');
+        set_flash('error', 'ব্যাচ সেভ হয়েছে, কিন্তু বয়সের দশমিক (যেমন 3.5 / 3.8) রাখা যায়নি — পূর্ণ সংখ্যায় বসানো হয়েছে (থেকে উপরে, পর্যন্ত নিচে — যেমন 3.5 → 4)। আগে phpMyAdmin-এ database/migrate-course-age-half.sql চালান, তারপর আবার 3.5 লিখে সেভ করুন।');
     } else {
         set_flash('success', 'ব্যাচ সফলভাবে সেভ হয়েছে।');
     }
