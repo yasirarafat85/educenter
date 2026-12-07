@@ -113,32 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect('payment-inbox.php');
             }
 
-            $db->beginTransaction();
-
-            if ($smsId > 0) {
-                // 🔴 বার্তাটা সত্যিই আছে ও এখনো অন্য দাবিতে জোড়া লাগেনি — DB থেকে
-                //    যাচাই (POST-এর id-তে কখনো ভরসা নয়)
-                $s2 = $db->prepare('SELECT * FROM payment_sms WHERE id = :s LIMIT 1');
-                $s2->execute(['s' => $smsId]);
-                $sms = $s2->fetch();
-                if ($sms && (empty($sms['claim_id']) || (int) $sms['claim_id'] === $id)) {
-                    $db->prepare('UPDATE payment_claims SET matched_sms_id = :s WHERE id = :id')
-                       ->execute(['s' => $smsId, 'id' => $id]);
-                    // 🔴 একই নামের প্লেসহোল্ডার দুইবার দেওয়া যায় না (ATTR_EMULATE_PREPARES=false
-                    //    হলে MySQL `SQLSTATE[HY093]` ছোঁড়ে) — তাই :c ও :c2
-                    $db->prepare('UPDATE payment_sms SET claim_id = :c WHERE id = :s AND (claim_id IS NULL OR claim_id = :c2)')
-                       ->execute(['c' => $id, 'c2' => $id, 's' => $smsId]);
-                } else {
-                    $smsId = 0; // নীরবে বাদ — দাবিটা তবু "মিলিয়ে দেওয়া" হবে
-                }
-            }
-
-            $note = '✋ হাতে মিলিয়ে দেওয়া হয়েছে' . ($smsId > 0 ? ' (বার্তা #' . $smsId . ')' : '');
-            $old  = trim((string) ($claim['admin_note'] ?? ''));
-            $db->prepare('UPDATE payment_claims SET status = \'verified\', admin_note = :n WHERE id = :id')
-               ->execute(['n' => mb_substr($old === '' ? $note : $note . ' · ' . $old, 0, 500), 'id' => $id]);
-
-            $db->commit();
+            pi_claim_verify($db, $claim, $smsId);
             pclaim_after_verified($db, (int) ($claim['registration_id'] ?? 0));   // 🔗 গ্রুপের লিংক (মেসেঞ্জার সুইচ চালু থাকলে)
 
             /* ⚡ এক ক্লিকে মিলিয়ে খাতায় বসানো (২০২৬-১২-০৭, ইউজারের চাওয়া) — "খাতায়ও বসান"
@@ -165,6 +140,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $db->rollBack();
             }
             set_flash('error', 'সংরক্ষণে সমস্যা হয়েছে।');
+        }
+        redirect('payment-inbox.php');
+    }
+
+    /* ⚡⚡ সবগুলো একসাথে মিলিয়ে খাতায় বসান (২০২৬-১২-০৭, ইউজারের চাওয়া)
+     *    তালিকা সার্ভারই নতুন করে বানায় (`pi_bulk_eligible()`), আর শুধু সেগুলো নেয় যেগুলো
+     *    অ্যাডমিন পাতায় দেখেছিলেন (`ids[]`) — মাঝে নতুন দাবি এলে সেটা ঢোকে না।
+     *    প্রতিটার জন্য একক বোতামের হুবহু পথ: `pi_claim_verify()` → `pclaim_post_one()`। */
+    if ($act === 'claim-all') {
+        $seen = array_flip(array_map('intval', (array) ($_POST['ids'] ?? [])));
+        $ok = $fail = 0; $sum = 0.0; $errs = [];
+        try {
+            // 🔴 পাতার তালিকার হুবহু একই কোয়েরি
+            $cl = $db->query("SELECT * FROM payment_claims
+                              WHERE status IN ('new', 'verified') ORDER BY created_at DESC LIMIT 100")->fetchAll();
+            $elig = pi_bulk_eligible($cl, pclaim_near_matches($db, $cl), pclaim_matched_sms($db, $cl));
+            $incBefore = (float) $db->query('SELECT COALESCE(SUM(amount), 0) s FROM income')->fetch()['s'];
+            foreach ($elig as $cid => $e) {
+                if (!isset($seen[$cid])) {
+                    continue;
+                }
+                try {
+                    if ($e['claim']['status'] === 'new') {
+                        pi_claim_verify($db, $e['claim'], $e['sms_id']);
+                        pclaim_after_verified($db, (int) $e['claim']['registration_id']);
+                    }
+                    $res = pclaim_post_one($db, $cid, $e['amount'], true, (int) ($_SESSION['admin_id'] ?? 0));
+                    if ($res['ok']) { $ok++; $sum += $res['amount']; }
+                    else { $fail++; $errs[] = $e['claim']['trxid_norm'] . ': ' . $res['err']; }
+                } catch (Throwable $ex) {
+                    $fail++; $errs[] = $e['claim']['trxid_norm'] . ': সংরক্ষণে সমস্যা';
+                }
+            }
+            $incAfter = (float) $db->query('SELECT COALESCE(SUM(amount), 0) s FROM income')->fetch()['s'];
+            if ($ok) {
+                set_flash('success', '✅ ' . $ok . 'টি দাবি মিলিয়ে খাতায় বসানো হলো — মোট ' . pi_money($sum) . '।'
+                    . ' বইয়ের মোট আয় ' . pi_money($incBefore) . ' → ' . pi_money($incAfter) . '।'
+                    . ($fail ? ' ⚠️ ' . $fail . 'টি বসানো যায়নি: ' . implode(' · ', array_slice($errs, 0, 5)) : ''));
+            } else {
+                set_flash('error', 'কোনো দাবি বসানো যায়নি।' . ($errs ? ' ' . implode(' · ', array_slice($errs, 0, 5)) : ''));
+            }
+        } catch (Throwable $e) {
+            set_flash('error', 'সমস্যা হয়েছে — কিছু দাবি হয়তো বসানো হয়নি, তালিকাটা দেখে নিন।');
         }
         redirect('payment-inbox.php');
     }
@@ -289,6 +307,76 @@ if ($ready) {
     } catch (Throwable $e) {
         // 🔴 পুরো ব্লক try/catch-এ — একটা কোয়েরি ব্যর্থ হলেও পাতা খোলে
     }
+}
+
+/* ✅ দাবিটা "যাচাই হয়েছে" করা (+ বার্তা দিলে জোড়া লাগানো) — নিজের ট্রানজ্যাকশনে।
+ *    `claim-ok` (একটা) ও `claim-all` (সবগুলো) দুটোই এটাই ডাকে — একটাই নিয়ম।
+ *    🔴 টাকার খাতা/আয় ছোঁয় না; সেটা পরে `pclaim_post_one()`। */
+function pi_claim_verify(PDO $db, array $claim, int $smsId): int
+{
+    $id = (int) $claim['id'];
+    try {
+        $db->beginTransaction();
+
+        if ($smsId > 0) {
+            // 🔴 বার্তাটা সত্যিই আছে ও এখনো অন্য দাবিতে জোড়া লাগেনি — DB থেকে
+            //    যাচাই (POST-এর id-তে কখনো ভরসা নয়)
+            $s2 = $db->prepare('SELECT * FROM payment_sms WHERE id = :s LIMIT 1');
+            $s2->execute(['s' => $smsId]);
+            $sms = $s2->fetch();
+            if ($sms && (empty($sms['claim_id']) || (int) $sms['claim_id'] === $id)) {
+                $db->prepare('UPDATE payment_claims SET matched_sms_id = :s WHERE id = :id')
+                   ->execute(['s' => $smsId, 'id' => $id]);
+                // 🔴 একই নামের প্লেসহোল্ডার দুইবার দেওয়া যায় না (ATTR_EMULATE_PREPARES=false
+                //    হলে MySQL `SQLSTATE[HY093]` ছোঁড়ে) — তাই :c ও :c2
+                $db->prepare('UPDATE payment_sms SET claim_id = :c WHERE id = :s AND (claim_id IS NULL OR claim_id = :c2)')
+                   ->execute(['c' => $id, 'c2' => $id, 's' => $smsId]);
+            } else {
+                $smsId = 0; // নীরবে বাদ — দাবিটা তবু "মিলিয়ে দেওয়া" হবে
+            }
+        }
+
+        $note = '✋ হাতে মিলিয়ে দেওয়া হয়েছে' . ($smsId > 0 ? ' (বার্তা #' . $smsId . ')' : '');
+        $old  = trim((string) ($claim['admin_note'] ?? ''));
+        $db->prepare('UPDATE payment_claims SET status = \'verified\', admin_note = :n WHERE id = :id')
+           ->execute(['n' => mb_substr($old === '' ? $note : $note . ' · ' . $old, 0, 500), 'id' => $id]);
+
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $e;
+    }
+    return $smsId;
+}
+
+/* ⚡ "সবগুলো একসাথে" কোন দাবিগুলো নেবে — পাতা ও হ্যান্ডলার দুই জায়গায় এই একটাই নিয়ম।
+ *    নেয়: অর্ডারে জোড়া আছে · প্রায়-একই-TrxID-র ইঙ্গিত নেই (ওটা অনুমান, হাতে দেখতে হয়) ·
+ *    মিলে যাওয়া বার্তা থাকলে কোনো শর্তে আটকায়নি (অবিশ্বস্ত প্রেরক / অন্য দাবিতে জোড়া)।
+ *    অঙ্ক = SMS-এর অঙ্ক (থাকলে), নাহলে অভিভাবকের লেখা — একক ফর্মের ডিফল্টের হুবহু। */
+function pi_bulk_eligible(array $claims, array $nearBy, array $matchedBy): array
+{
+    $out = [];
+    foreach ($claims as $c) {
+        $cid = (int) $c['id'];
+        if (empty($c['registration_id']) || !in_array($c['status'], ['new', 'verified'], true)) {
+            continue;
+        }
+        $m = $matchedBy[$cid] ?? null;
+        if ($c['status'] === 'new' && !empty($nearBy[$cid]) && !$m) {
+            continue;
+        }
+        if ($m && (int) ($m['claim_id'] ?? 0) !== $cid && pclaim_evaluate($c, $m)['block']) {
+            continue;
+        }
+        $amt = ($m && (float) ($m['amount'] ?? 0) > 0.009) ? (float) $m['amount'] : (float) ($c['amount'] ?? 0);
+        if (!($amt > 0)) {
+            continue;
+        }
+        $out[$cid] = ['claim' => $c, 'sms_id' => $m ? (int) $m['id'] : 0, 'amount' => round($amt, 2)];
+    }
+    return $out;
 }
 
 // টাকার অঙ্ক দেখানো
@@ -578,6 +666,29 @@ require_once __DIR__ . '/includes/layout-top.php';
         (কারণটা "নোট" ঘরে লেখা), ✅ মানে মিলে গেছে — তখন অ্যাকশন ঘরে <b>"💰 খাতায় বসান"</b> বোতাম আসে।
         🔴 অঙ্কটা আগে থেকে বসানো থাকে (SMS-এ যত টাকা এসেছে), কিন্তু <b>বোতাম না চাপা পর্যন্ত খাতায় কিছুই বসে না</b>।
     </p>
+    <?php
+    /* ⚡⚡ সবগুলো একসাথে — যেগুলো নেওয়া হবে সেটা `pi_bulk_eligible()` (হ্যান্ডলারও এটাই ডাকে) */
+    $bulk = ($claims && admin_can('orders', 'edit')) ? pi_bulk_eligible($claims, $nearBy, $matchedBy) : [];
+    if ($bulk):
+        $bulkSum  = array_sum(array_column($bulk, 'amount'));
+        $bulkSkip = count($claims) - count($bulk);
+        $bulkMsg  = '⚠️ সতর্কতা: ' . count($bulk) . 'টি দাবি একসাথে "যাচাই হয়েছে" হবে, আর প্রতিটার টাকা (মোট '
+                  . pi_money($bulkSum) . ') অর্ডারের খাতায় ও আয়ের বইয়ে বসে যাবে; pending অর্ডারগুলো কনফার্মও হবে। '
+                  . 'যেগুলোর SMS আসেনি, সেগুলোতে অভিভাবকের লেখা অঙ্কই বসবে — বিকাশ/নগদ অ্যাপে টাকাগুলো এসেছে কিনা নিশ্চিত হয়ে তবেই চাপুন। '
+                  . 'ভুল হলে প্রতিটা অর্ডারের খাতায় গিয়ে হাতে ঠিক করতে হবে।';
+    ?>
+    <form method="post" action="payment-inbox.php?action=claim-all" class="mt-2 bg-amber-50 border border-amber-200 rounded-xl p-3"
+          style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center"
+          onsubmit="return confirmSubmit(this, <?= e(json_encode($bulkMsg, JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT)) ?>)">
+        <?= csrf_field() ?>
+        <?php foreach ($bulk as $bid => $_b): ?><input type="hidden" name="ids[]" value="<?= (int) $bid ?>"><?php endforeach; ?>
+        <button type="submit" class="bg-green-600 text-white font-bold text-sm rounded-lg px-3 py-2">⚡ সবগুলো মিলিয়ে খাতায় বসান (<?= count($bulk) ?>টি · <?= e(pi_money($bulkSum)) ?>)</button>
+        <span class="text-xs text-amber-800 min-w-0" style="flex:1 1 220px">
+            এক ক্লিকে সব — চাপলে একবার সতর্কবার্তা আসবে।
+            <?php if ($bulkSkip > 0): ?><br>ℹ️ <?= (int) $bulkSkip ?>টি বাদ থাকবে (প্রায়-একই TrxID / অবিশ্বস্ত প্রেরক / অর্ডারে জোড়া নেই) — ওগুলো নিজে দেখে আলাদা করে চাপুন।<?php endif; ?>
+        </span>
+    </form>
+    <?php endif; ?>
 </div>
 <div class="bg-white rounded-2xl shadow overflow-x-auto mb-6">
     <table class="w-full text-sm">
