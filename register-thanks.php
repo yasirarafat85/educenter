@@ -141,7 +141,9 @@ require __DIR__ . '/includes/site-header.php';
          * 🔴 কার্ডের বাইরে (ডাউনলোড করা ছবিতে আসবে না)। */
     ?>
     <?= after_reg_steps_html($isCourse) ?>
+    <?= fb_follow_box_html() ?>
 </div>
+<?= fb_follow_script() ?>
 
 <?php /* 📱 নম্বরের ঘরটার JS — static গার্ড থাকায় একবারই বসে */ ?>
 <?php if ($thxAttrs !== ''): ?><?= wa_sender_scripts() ?><?php endif; ?>
