@@ -94,6 +94,52 @@ function reg_anchor_url(string $url, int $id): string
     return $url . '#reg-' . $id;
 }
 
+/**
+ * 🔁 স্ট্যাটাস বদলানোর একমাত্র পথ — একক (`update-status`) ও একসাথে (`bulk-status`)
+ * দুটোই এটাই ডাকে (একই কাজের দুই নিয়ম রাখা হয়নি): স্ট্যাটাস লেখা → খাতা বসানো →
+ * রেজি ফি অটো জমা → আয় সিঙ্ক। ফেরে [বসানো কিস্তি, রেজি-ফি জমা, টাকা-বাকির ইঙ্গিত]।
+ */
+function reg_apply_status(PDO $db, array $reg, string $status): array
+{
+    $db->prepare('UPDATE registrations SET status = :s WHERE id = :id')->execute(['s' => $status, 'id' => (int) $reg['id']]);
+
+    /* 📒 কনফার্ম (বা shipped/delivered) করলে খাতা **নিজে থেকেই** বসে যায় — জমা ০।
+     * আগে খাতা বসত শুধু ড্রয়ার খুলে হাতে, তাই বেশির ভাগ অর্ডারে খাতাই থাকত না আর
+     * পার্সেলের কালেকশন ফ্ল্যাট মাসিক ফি ধরে নিত। 🔴 আয় নড়ে না — বিস্তারিত
+     * `pay_ensure_plan()`-এর ঘরে। ব্যর্থ হলে (মাইগ্রেশন চলেনি) চুপচাপ বাদ,
+     * স্ট্যাটাস বদলানোটা কখনো আটকায় না। */
+    $madeLedger = 0;
+    if (in_array($status, INCOME_STATUSES, true)) {
+        try {
+            $madeLedger = pay_ensure_plan($db, $reg);
+        } catch (PDOException $ex) {
+            $madeLedger = 0;
+        }
+    }
+
+    /* 🔑 সুইচ `pay_auto_regfee` চালু থাকলে রেজিস্ট্রেশন ফি অটো "জমা" বসে (ইউজারের চাওয়া
+     * ২০২৬-১১-০৪) — শুধু জমা-শূন্য ছাড়হীন রেজি-ফি সারিতে; advance/ছাড়/পুরো পেমেন্ট
+     * অ্যাডমিন হাতে ঠিক করেন। 🔴 সিঙ্কের **আগে** — নাহলে এইমাত্র বসানো জমা বইয়ে যেত না।
+     * try/catch — মাইগ্রেশন/সুইচ যা-ই হোক স্ট্যাটাস বদলানো কখনো আটকায় না। */
+    $regFeePosted = 0.0;
+    if (in_array($status, INCOME_STATUSES, true)) {
+        try {
+            $regFeePosted = pay_autopost_regfee($db, $reg);
+        } catch (PDOException $ex) {
+            $regFeePosted = 0.0;
+        }
+    }
+
+    // 🔴 খাতা বসানোর **পরে** সিঙ্ক — নাহলে এইমাত্র বসানো জমা (prefill/রেজি ফি) বইয়ে যেত না
+    sync_income_for_status($db, $reg, $status);
+
+    // 🔔 খাতা আছে কিন্তু জমা এখনো ০ — অ্যাডমিনকে মনে করিয়ে দেওয়া হয়, নাহলে
+    //    "কনফার্ম করলাম, আয়ে কিছু এল না কেন" বলে মনে হতো।
+    $needsMoney = in_array($status, INCOME_STATUSES, true)
+        && pay_paid_total(pay_fetch_many($db, [(int) $reg['id']])[(int) $reg['id']] ?? []) < 0.01;
+    return [$madeLedger, $regFeePosted, $needsMoney];
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'update-status') {
     $returnUrl = safe_return_url($_POST['return_url'] ?? null, 'registrations.php');
 
@@ -116,42 +162,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'update-status') {
                 set_flash('error', 'আপনি শুধু পেন্ডিং অর্ডার কনফার্ম করতে পারবেন।');
                 redirect(reg_anchor_url($returnUrl, $id));
             }
-            $db->prepare('UPDATE registrations SET status = :s WHERE id = :id')->execute(['s' => $status, 'id' => $id]);
-
-            /* 📒 কনফার্ম (বা shipped/delivered) করলে খাতা **নিজে থেকেই** বসে যায় — জমা ০।
-             * আগে খাতা বসত শুধু ড্রয়ার খুলে হাতে, তাই বেশির ভাগ অর্ডারে খাতাই থাকত না আর
-             * পার্সেলের কালেকশন ফ্ল্যাট মাসিক ফি ধরে নিত। 🔴 আয় নড়ে না — বিস্তারিত
-             * `pay_ensure_plan()`-এর ঘরে। ব্যর্থ হলে (মাইগ্রেশন চলেনি) চুপচাপ বাদ,
-             * স্ট্যাটাস বদলানোটা কখনো আটকায় না। */
-            $madeLedger = 0;
-            if (in_array($status, INCOME_STATUSES, true)) {
-                try {
-                    $madeLedger = pay_ensure_plan($db, $reg);
-                } catch (PDOException $ex) {
-                    $madeLedger = 0;
-                }
-            }
-
-            /* 🔑 সুইচ `pay_auto_regfee` চালু থাকলে রেজিস্ট্রেশন ফি অটো "জমা" বসে (ইউজারের চাওয়া
-             * ২০২৬-১১-০৪) — শুধু জমা-শূন্য ছাড়হীন রেজি-ফি সারিতে; advance/ছাড়/পুরো পেমেন্ট
-             * অ্যাডমিন হাতে ঠিক করেন। 🔴 সিঙ্কের **আগে** — নাহলে এইমাত্র বসানো জমা বইয়ে যেত না।
-             * try/catch — মাইগ্রেশন/সুইচ যা-ই হোক স্ট্যাটাস বদলানো কখনো আটকায় না। */
-            $regFeePosted = 0.0;
-            if (in_array($status, INCOME_STATUSES, true)) {
-                try {
-                    $regFeePosted = pay_autopost_regfee($db, $reg);
-                } catch (PDOException $ex) {
-                    $regFeePosted = 0.0;
-                }
-            }
-
-            // 🔴 খাতা বসানোর **পরে** সিঙ্ক — নাহলে এইমাত্র বসানো জমা (prefill/রেজি ফি) বইয়ে যেত না
-            sync_income_for_status($db, $reg, $status);
-
-            // 🔔 খাতা আছে কিন্তু জমা এখনো ০ — অ্যাডমিনকে মনে করিয়ে দেওয়া হয়, নাহলে
-            //    "কনফার্ম করলাম, আয়ে কিছু এল না কেন" বলে মনে হতো।
-            $needsMoney = in_array($status, INCOME_STATUSES, true)
-                && pay_paid_total(pay_fetch_many($db, [$id])[$id] ?? []) < 0.01;
+            [$madeLedger, $regFeePosted, $needsMoney] = reg_apply_status($db, $reg, $status);
             set_flash('success', 'স্ট্যাটাস আপডেট হয়েছে।'
                 . ($madeLedger > 0 ? ' 📒 কোর্সের সেটিংস দেখে ' . $madeLedger . ' টি কিস্তির খাতা বসানো হয়েছে।' : '')
                 . ($regFeePosted > 0 ? ' 💰 রেজিস্ট্রেশন ফি ৳' . number_format($regFeePosted, 2) . ' অটো জমা বসানো হয়েছে।' : '')
@@ -159,6 +170,70 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'update-status') {
         }
     }
     redirect(reg_anchor_url($returnUrl, $id));
+}
+
+/* ☑️ একসাথে কনফার্ম / বাতিল (`bulk-status`, ২০২৬-১২-০৭, ইউজারের চাওয়া — পেন্ডিং জমে যাচ্ছিল)।
+ * 🔴 শুধু **পেন্ডিং** অর্ডারে কাজ করে — সার্ভার প্রতিটা id নতুন করে পড়ে দেখে (ব্রাউজারের
+ *    তালিকায় ভরসা নয়; বাসি পাতা থেকে এলে ইতিমধ্যে বদলানো অর্ডার নীরবে বাদ)।
+ * 🔴 প্রতিটার জন্য হুবহু একক কনফার্মের পথ `reg_apply_status()` — খাতা/রেজি-ফি/আয় একই নিয়মে।
+ * 🔴 "শুধু কনফার্ম" স্টাফ বাতিল করতে পারেন না। সর্বোচ্চ REG_BULK_MAX জন একবারে। */
+const REG_BULK_MAX = 200;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'bulk-status') {
+    $returnUrl = safe_return_url($_POST['return_url'] ?? null, 'registrations.php');
+    if (!csrf_verify()) {
+        set_flash('error', 'ফর্ম টোকেন মিলছে না।');
+        redirect($returnUrl);
+    }
+    $status = (string) ($_POST['status'] ?? '');
+    if (!in_array($status, ['confirmed', 'cancelled'], true)) {
+        set_flash('error', 'অজানা কাজ।');
+        redirect($returnUrl);
+    }
+    $fullEdit = admin_is_super() || admin_can('orders', 'edit');
+    if (!$fullEdit && $status !== 'confirmed') {
+        set_flash('error', 'আপনি শুধু পেন্ডিং অর্ডার কনফার্ম করতে পারবেন।');
+        redirect($returnUrl);
+    }
+    $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['ids'] ?? [])), fn($v) => $v > 0)));
+    $ids = array_slice($ids, 0, REG_BULK_MAX);
+    if (!$ids) {
+        set_flash('error', 'কাউকে বাছা হয়নি।');
+        redirect($returnUrl);
+    }
+    $incBefore = (float) $db->query('SELECT COALESCE(SUM(amount), 0) FROM income')->fetchColumn();
+    $done = 0; $skipped = 0; $failed = 0; $ledgers = 0; $regFees = 0.0;
+    $one = $db->prepare('SELECT * FROM registrations WHERE id = :id');
+    foreach ($ids as $rid) {
+        $one->execute(['id' => $rid]);
+        $reg = $one->fetch();
+        if (!$reg || ($reg['status'] ?? '') !== 'pending') {
+            $skipped++;
+            continue;
+        }
+        try {
+            $db->beginTransaction();
+            [$ml, $rf] = reg_apply_status($db, $reg, $status);
+            $db->commit();
+            $done++;
+            $ledgers += $ml;
+            $regFees += $rf;
+        } catch (Throwable $ex) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            $failed++;
+            error_log('bulk-status #' . $rid . ': ' . $ex->getMessage());
+        }
+    }
+    $incAfter = (float) $db->query('SELECT COALESCE(SUM(amount), 0) FROM income')->fetchColumn();
+    $word = $status === 'confirmed' ? 'কনফার্ম' : 'বাতিল';
+    set_flash($done > 0 ? 'success' : 'error', '☑️ ' . $done . ' টি অর্ডার ' . $word . ' করা হয়েছে।'
+        . ($skipped > 0 ? ' ' . $skipped . ' টি বাদ (আর পেন্ডিং নেই)।' : '')
+        . ($failed > 0 ? ' ⚠️ ' . $failed . ' টিতে সমস্যা হয়েছে — আলাদা করে খুলে দেখুন।' : '')
+        . ($ledgers > 0 ? ' 📒 ' . $ledgers . ' টি কিস্তির খাতা বসেছে।' : '')
+        . ($regFees > 0 ? ' 💰 রেজি ফি অটো জমা ৳' . number_format($regFees, 2) . '।' : '')
+        . ' বইয়ের মোট আয় ৳' . number_format($incBefore, 2) . ' → ৳' . number_format($incAfter, 2) . '।');
+    redirect($returnUrl);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'unapprove-income') {
@@ -1221,6 +1296,14 @@ function reg_status_cell(array $row, array $statusLabels, string $currentListUrl
 {
     $s = $statusLabels[$row['status']] ?? ['?', 'bg-gray-100'];
 
+    /* ☑️ একসাথে কনফার্ম/বাতিলের বাছাই — শুধু পেন্ডিং সারিতে, শুধু যিনি পারেন।
+     * 🔴 `name` নেই, কোনো ফর্মের সাথে বাঁধা নয় — উপরের বাক্সের ফর্ম সাবমিটের সময় JS
+     *    টিক দেওয়াগুলো তুলে hidden `ids[]` বানায় (স্ট্যাটাসের নিজের ফর্মে কিছু যায় না)। */
+    if (($row['status'] ?? '') === 'pending' && (!empty($GLOBALS['reg_full_edit']) || !empty($GLOBALS['reg_confirm_only']))) {
+        echo '<label class="reg-pick-wrap" title="একসাথে কনফার্ম/বাতিলের জন্য বাছুন"><input type="checkbox" class="reg-pick" value="'
+            . (int) $row['id'] . '" aria-label="এই অর্ডারটি বাছুন"></label>';
+    }
+
     // 🧩 "শুধু কনফার্ম" মডারেটর: পুরো ড্রপডাউন নয় — পেন্ডিং হলে "✓ কনফার্ম" বোতাম, নাহলে রঙিন পিল।
     if (!empty($GLOBALS['reg_confirm_only'])) {
         if (($row['status'] ?? '') === 'pending') {
@@ -2068,6 +2151,77 @@ require __DIR__ . '/includes/layout-top.php';
         এই ফিল্টারে <strong><?= $totalRows ?></strong> টি ফলাফল<?= $totalPages > 1 ? " — পৃষ্ঠা {$page}/{$totalPages}" : '' ?>
         <?php if ($filterDue): ?><span class="text-gray-400">(সবচেয়ে বেশি বাকি আগে)</span><?php endif; ?>
     </p>
+
+    <?php
+    // ☑️ একসাথে কনফার্ম/বাতিল (২০২৬-১২-০৭) — এই পাতায় পেন্ডিং সারি থাকলে ও যিনি পারেন তবেই
+    $bulkPending = 0;
+    foreach ($rows as $bpRow) {
+        if (($bpRow['status'] ?? '') === 'pending') {
+            $bulkPending++;
+        }
+    }
+    $bulkCan = !empty($GLOBALS['reg_full_edit']) || !empty($GLOBALS['reg_confirm_only']);
+    ?>
+    <?php if ($bulkPending > 0 && $bulkCan): ?>
+    <form id="regBulkForm" method="post" action="registrations.php?action=bulk-status"
+          class="no-print mb-3 p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center gap-2 text-sm">
+        <?= csrf_field() ?>
+        <input type="hidden" name="return_url" value="<?= e($currentListUrl) ?>">
+        <input type="hidden" name="status" value="">
+        <span class="font-semibold text-amber-800">☑️ একসাথে:</span>
+        <button type="button" data-bulk-all class="px-3 py-1.5 rounded-lg bg-white border border-amber-200 text-amber-800 font-semibold">এই পাতার সব পেন্ডিং (<?= (int) $bulkPending ?>) বাছুন</button>
+        <span class="text-amber-800">বাছা হয়েছে: <strong data-bulk-count>0</strong></span>
+        <button type="submit" data-bulk-status="confirmed" disabled class="px-3 py-1.5 rounded-lg bg-green-600 text-white font-semibold">✓ কনফার্ম করুন</button>
+        <?php if (!empty($GLOBALS['reg_full_edit'])): ?>
+        <button type="submit" data-bulk-status="cancelled" disabled class="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold">✕ বাতিল করুন</button>
+        <?php endif; ?>
+        <span class="w-full text-xs text-amber-700">শুধু পেন্ডিং অর্ডারের পাশে বাছাইয়ের ঘর থাকে। প্রতিটা অর্ডার একা কনফার্ম করলে যা হয় হুবহু তাই হবে (খাতা বসানো সহ) — টাকা নিজে থেকে জমা হয় না।</span>
+    </form>
+    <script>
+    (function () {
+        var f = document.getElementById('regBulkForm');
+        if (!f) { return; }
+        var countEl = f.querySelector('[data-bulk-count]');
+        var btns = f.querySelectorAll('[data-bulk-status]');
+        function picks() { return Array.prototype.slice.call(document.querySelectorAll('.reg-pick:checked')); }
+        function refresh() {
+            var n = picks().length;
+            countEl.textContent = n;
+            for (var i = 0; i < btns.length; i++) { btns[i].disabled = n === 0; }
+        }
+        document.addEventListener('change', function (e) {
+            if (e.target && e.target.classList && e.target.classList.contains('reg-pick')) { refresh(); }
+        });
+        f.querySelector('[data-bulk-all]').addEventListener('click', function () {
+            var all = document.querySelectorAll('.reg-pick');
+            var on = picks().length < all.length;
+            for (var i = 0; i < all.length; i++) { all[i].checked = on; }
+            refresh();
+        });
+        for (var i = 0; i < btns.length; i++) {
+            btns[i].addEventListener('click', function (e) {
+                e.preventDefault();
+                var st = this.getAttribute('data-bulk-status');
+                var list = picks();
+                if (!list.length) { return; }
+                f.querySelector('input[name=status]').value = st;
+                var old = f.querySelectorAll('input[name="ids[]"]');
+                for (var j = 0; j < old.length; j++) { old[j].remove(); }
+                list.forEach(function (c) {
+                    var h = document.createElement('input');
+                    h.type = 'hidden'; h.name = 'ids[]'; h.value = c.value; f.appendChild(h);
+                });
+                var msg = st === 'confirmed'
+                    ? list.length + ' টি পেন্ডিং অর্ডার একসাথে কনফার্ম হবে। প্রতিটায় খাতা বসবে; টাকা যা এসেছে তা আলাদা করে বসাতে হবে। চালিয়ে যাবেন?'
+                    : '⚠️ ' + list.length + ' টি পেন্ডিং অর্ডার একসাথে বাতিল হবে। চালিয়ে যাবেন?';
+                showConfirmModal(msg, function () { f.submit(); }, st === 'confirmed' ? 'একসাথে কনফার্ম?' : 'একসাথে বাতিল?');
+            });
+        }
+        refresh();
+    })();
+    </script>
+    <style>.reg-pick-wrap{display:inline-flex;align-items:center;margin-right:.4rem;vertical-align:middle;cursor:pointer}.reg-pick{width:18px;height:18px;cursor:pointer}#regBulkForm button:disabled{opacity:.4;cursor:not-allowed}</style>
+    <?php endif; ?>
 
     <div class="bg-white rounded-2xl shadow overflow-x-auto">
         <table class="w-full text-sm">

@@ -162,7 +162,7 @@ function admin_staff_tasks(): array
         'order-confirm' => [
             'label' => 'শুধু পেন্ডিং অর্ডার কনফার্ম করা',
             'hint'  => 'অর্ডার তালিকায় পেন্ডিং অর্ডারে "✓ কনফার্ম" — অন্য স্ট্যাটাস, টাকা, সরানো বা ডিলিট নয়।',
-            'allow' => [['registrations.php', 'update-status']],
+            'allow' => [['registrations.php', 'update-status'], ['registrations.php', 'bulk-status']],
         ],
         'group-add' => [
             'label' => 'গ্রুপে যোগ হলে টিক দেওয়া (তোলা যায় না)',
