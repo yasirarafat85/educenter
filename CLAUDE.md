@@ -1098,7 +1098,7 @@ Brute-force protection (login_attempts, ৫/১৫মিন), CSRF সব ফর
   যোগ করুন** — নাহলে ব্রাউজার **নীরবে** আটকায় (শুধু কনসোলে "Refused to load…")। `course_video_parse()`-এ
   নতুন হোস্ট যোগ করলে `frame-src`-ও বাড়ান। 🔴 `'unsafe-inline'` ইচ্ছাকৃত (সাইট জুড়ে ইনলাইন স্ক্রিপ্ট/স্টাইল),
   সরাবেন না। `'wasm-unsafe-eval'` + `worker-src blob:` শুধু OCR-এর (tesseract.js) জন্য। `form-action 'self'` —
-  বাইরের ঠিকানায় POST করা ফর্ম বানালে আটকাবে। PDF উত্তরে (`report-view.php`) CSP `header_remove` করা।
+  বাইরের ঠিকানায় POST করা ফর্ম বানালে আটকাবে। 🔴 **form-action redirect-ও আটকায়** — POST → 302 বাইরের সাইট (wa.me) চাইলে ঐ হোস্ট form-action-এ যোগ করুন (২০২৬-১২-০৭-এ WhatsApp-এর তিন হোস্ট যোগ, নাহলে "WhatsApp-এ জানান" খালি পাতায় থামত)। PDF উত্তরে (`report-view.php`) CSP `header_remove` করা।
   **যাচাইয়ের নিয়ম**: পাতায় `securitypolicyviolation` ইভেন্ট + কনসোল ধরে ক্রল করুন; নেগেটিভ কন্ট্রোল
   (বাইরের `<script>`/`<iframe>` বসিয়ে) আটকাচ্ছে কিনা দেখুন।
 - **লগআউট শুধু POST + `csrf_verify()`** — `admin/logout.php` ও `account-logout.php`; GET-এ কিছু হয় না

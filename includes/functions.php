@@ -77,7 +77,9 @@ function security_csp_header(): string
         "frame-src 'self' https://www.facebook.com https://web.facebook.com https://www.youtube-nocookie.com https://www.youtube.com https://drive.google.com",
         "object-src 'none'",
         "base-uri 'self'",
-        "form-action 'self'",
+        // 🔴 form-action ফর্ম-সাবমিটের পরের redirect-ও আটকায় — "WhatsApp-এ জানান"/"পরের জন"
+        //    (POST → 302 wa.me) এজন্যই খালি পাতায় থেমে যাচ্ছিল (২০২৬-১২-০৭)। শুধু WhatsApp-এর হোস্ট।
+        "form-action 'self' https://wa.me https://api.whatsapp.com https://web.whatsapp.com",
         "frame-ancestors 'self'",
     ]);
 }
