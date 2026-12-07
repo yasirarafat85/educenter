@@ -194,6 +194,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'update-income-amount')
         redirect($returnUrl);
     }
 
+    // 🔴 খাতা থাকলে আয় = খাতার মোট জমা (sync_income_for_status) — এখানে হাতে লেখা অঙ্ক
+    //    পরের যেকোনো খাতা-সেভ/স্ট্যাটাস-বদলে নীরবে মুছে যেত। তাই খাতা থাকলে এই পথ বন্ধ;
+    //    অঙ্ক বদলাতে হয় খাতার "জমা" ঘরে (ফর্মটাও তখন রেন্ডার হয় না — বাসি পাতার POST-এর গার্ড এটা)।
+    try {
+        $hasLedger = (bool) (pay_fetch_many($db, [$id])[$id] ?? []);
+    } catch (PDOException $ex) {
+        $hasLedger = false;   // খাতার টেবিলই নেই — আগের আচরণ
+    }
+    if ($hasLedger) {
+        set_flash('error', 'এই অর্ডারে টাকার খাতা আছে — আয় আসে খাতার মোট জমা থেকে। অঙ্ক বদলাতে খাতার “জমা” ঘরে বদলান, এখান থেকে নয়। কিছুই বদলানো হয়নি।');
+        redirect($returnUrl);
+    }
+
     $db->prepare('UPDATE income SET amount = :amt WHERE registration_id = :id')->execute(['amt' => $amount, 'id' => $id]);
     $db->prepare('UPDATE registrations SET income_amount = :amt WHERE id = :id')->execute(['amt' => $amount, 'id' => $id]);
 
@@ -2331,6 +2344,10 @@ require __DIR__ . '/includes/layout-top.php';
                             <button type="submit" class="text-red-600 text-xs font-semibold underline">আয় থেকে বাদ দিন</button>
                         </form>
                     </div>
+                    <?php if (!empty($viewLedger)): ?>
+                        <?php // 🔴 খাতা থাকলে হাতে আয় বদলানোর ফর্ম নেই — খাতাই সত্য (হাতের অঙ্ক পরে নীরবে মুছে যেত) ?>
+                        <p class="text-xs text-green-800">💰 আয়ের অঙ্ক = খাতার মোট জমা (<b><?= e(number_format(pay_paid_total($viewLedger), 2)) ?></b>)। বদলাতে চাইলে উপরের <b>টাকার খাতা</b>-য় “জমা” ঘর বদলে সংরক্ষণ করুন — আয় নিজে থেকেই মিলে যাবে।</p>
+                    <?php else: ?>
                     <form method="post" action="registrations.php?action=update-income-amount" class="flex gap-2 items-end">
                         <?= csrf_field() ?>
                         <input type="hidden" name="id" value="<?= $viewRow['id'] ?>">
@@ -2341,6 +2358,7 @@ require __DIR__ . '/includes/layout-top.php';
                         </div>
                         <button type="submit" class="bg-green-600 hover:bg-green-700 text-white text-xs font-bold px-4 py-2 rounded-lg">আপডেট</button>
                     </form>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <?php

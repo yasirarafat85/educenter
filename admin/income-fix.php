@@ -36,13 +36,51 @@ $groupLabels = [
     'nopaid'   => '📥 খাতা আছে, জমা বসানো হয়নি',
     'noledger' => '📒 খাতা এখনো বসানো হয়নি',
     'mismatch' => '↔️ খাতা ও বইয়ে গরমিল',
+    'partial'  => '🧩 কিস্তিতে আংশিক জমা',
 ];
+
+// 🧩 "আংশিক জমা" দলে অ্যাডমিন যেগুলো দেখে "✓ ঠিক আছে" বলেছেন — settings-এ JSON (মাইগ্রেশন লাগে না)
+const IFX_PARTIAL_OK_KEY = 'ifx_partial_ok';
+const IFX_PARTIAL_OK_MAX = 5000;
+
+function ifx_partial_ok_ids(): array
+{
+    $ids = json_decode(get_setting(IFX_PARTIAL_OK_KEY), true);
+    if (!is_array($ids)) {
+        return [];
+    }
+    $out = [];
+    foreach ($ids as $v) {
+        if ((int) $v > 0) {
+            $out[(int) $v] = true;
+        }
+    }
+    return $out;
+}
+
+// খাতার কোন কিস্তিগুলোতে জমা আছে কিন্তু নিট প্রাপ্যের চেয়ে কম (⊘ বাদ সারি গোনা হয় না)
+function ifx_partial_rows(array $ledger): array
+{
+    $out = [];
+    foreach ($ledger as $lr) {
+        if (pay_is_skipped($lr)) {
+            continue;
+        }
+        $paid = round((float) ($lr['amount_paid'] ?? 0), 2);
+        $net  = round(pay_net($lr), 2);
+        if ($paid > 0.009 && $paid < $net - 0.009) {
+            $out[] = [(string) $lr['label'], $net, $paid];
+        }
+    }
+    return $out;
+}
 
 $activeFilters = array_filter([
     'g'    => isset($groupLabels[$_GET['g'] ?? '']) ? (string) $_GET['g'] : '',
     'q'    => trim((string) ($_GET['q'] ?? '')),
     'item' => trim((string) ($_GET['item'] ?? '')),
     'page' => ((int) ($_GET['page'] ?? 1)) > 1 ? (int) $_GET['page'] : '',
+    'okd'  => !empty($_GET['okd']) ? '1' : '',
 ], fn($v) => $v !== '' && $v !== null);
 
 $group = $activeFilters['g'] ?? 'orphan';
@@ -130,6 +168,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['action'] ?? '') === 'ensure
         if ($db->inTransaction()) { $db->rollBack(); }
         set_flash('error', 'খাতা বসানো যায়নি — database/migrate-payment-ledger.sql চালানো হয়েছে কিনা দেখুন।');
     }
+    redirect($back);
+}
+
+// ---------------- POST: 🧩 আংশিক জমা — "✓ ঠিক আছে" / "↩ আবার দেখান" ----------------
+// 🔴 টাকা/খাতা/আয় কিছুই ছোঁয় না — শুধু এই তালিকা থেকে লুকানোর চিহ্ন (settings-এ id-র তালিকা)।
+//    কেউ সত্যিই অর্ধেক টাকা দিয়ে থাকতে পারেন, তাই "ভুল" কিনা সিদ্ধান্ত অ্যাডমিনের।
+// action=partial-ok delete-অ্যাকশন নয় → `orders`-এ **edit** cap-ই যথেষ্ট।
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['action'] ?? '') === 'partial-ok') {
+    $back = ifx_safe_return();
+    if (!csrf_verify()) {
+        set_flash('error', 'ফর্ম টোকেন মিলছে না।');
+        redirect($back);
+    }
+    $undo = ($_POST['mode'] ?? '') === 'undo';
+    $pick = [];
+    foreach ((array) ($_POST['ok'] ?? []) as $v) {
+        if ((int) $v > 0) {
+            $pick[(int) $v] = true;
+        }
+    }
+    if (!$pick) {
+        set_flash('error', 'কোনো সারি বাছা হয়নি — কিছুই বদলায়নি।');
+        redirect($back);
+    }
+    $cur = ifx_partial_ok_ids();
+    $cur = $undo ? array_diff_key($cur, $pick) : ($cur + $pick);
+    $ids = array_slice(array_keys($cur), -IFX_PARTIAL_OK_MAX);
+    update_setting(IFX_PARTIAL_OK_KEY, json_encode(array_values($ids)));
+    set_flash('success', $undo
+        ? '↩ ' . count($pick) . ' টি আবার তালিকায় ফিরে এসেছে।'
+        : '✓ ' . count($pick) . ' টি “ঠিক আছে” হিসেবে রাখা হলো — এই তালিকায় আর দেখাবে না। টাকার হিসাব কিছুই বদলায়নি।');
     redirect($back);
 }
 
@@ -271,8 +340,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['action'] ?? '') === 'fix') 
 // ---------------- তালিকা ----------------
 // ⚠️ খাতার টেবিল না থাকলে (migrate-payment-ledger.sql চালানো হয়নি) পেজ ভাঙবে না
 $ready    = true;
-$counts   = ['orphan' => 0, 'nopaid' => 0, 'noledger' => 0, 'mismatch' => 0];
-$byGroup  = ['orphan' => [], 'nopaid' => [], 'noledger' => [], 'mismatch' => []];
+$counts   = ['orphan' => 0, 'nopaid' => 0, 'noledger' => 0, 'mismatch' => 0, 'partial' => 0];
+$byGroup  = ['orphan' => [], 'nopaid' => [], 'noledger' => [], 'mismatch' => [], 'partial' => []];
+$partialInfo = [];   // reg id → [[label, net, paid], ...]
+$partialOkCount = 0;
+$okd = !empty($activeFilters['okd']);
 $itemOpts = [];
 
 try {
@@ -291,6 +363,7 @@ try {
     );
     $stmt->execute($params);
 
+    $partialCand = [];
     foreach ($stmt->fetchAll() as $row) {
         $lr = (int) $row['ledger_rows'];
         $lp = round((float) $row['ledger_paid'], 2);
@@ -304,10 +377,39 @@ try {
             // এখান থেকে বসানো যায় (ইউজারের ধরা কেস: রেজি ফি ৳500 এসেছে, কিন্তু কোথাও লেখা হয়নি)।
             $g = 'nopaid';
         } else {
-            continue;   // খাতা আছে, জমাও আছে, বইও মিলছে — এখানে দেখানোর কিছু নেই
+            // খাতা আছে, জমাও আছে, বইও মিলছে — শুধু "আংশিক জমা" পরীক্ষার জন্য তুলে রাখা হয় (নিচে)
+            $partialCand[(int) $row['id']] = $row;
+            continue;
         }
         $counts[$g]++;
         $byGroup[$g][] = $row;
+    }
+
+    // 🧩 আংশিক জমা — বই ও খাতা মিলছে, কিন্তু কোনো কিস্তিতে জমা নিট প্রাপ্যের চেয়ে কম।
+    //    পুরনো নিয়মের $prefill (বইয়ের ৳790 → রেজি ফি পুরো + বেতনে ৳290) ঠিক এমন খাতা রেখে গেছে,
+    //    আর অন্য চার দলের কোনোটাতেই সেগুলো পড়ে না। 🔴 নিছক দেখানো — বৈধ আংশিক জমাও হতে পারে।
+    //    খাতা ৫০০ করে গুচ্ছে (N+1 এড়াতে)।
+    if ($partialCand) {
+        $okIds = ifx_partial_ok_ids();
+        foreach (array_chunk(array_keys($partialCand), 500) as $chunk) {
+            foreach (pay_fetch_many($db, $chunk) as $rid => $lrows) {
+                $pr = ifx_partial_rows($lrows);
+                if (!$pr) {
+                    continue;
+                }
+                $isOk = isset($okIds[(int) $rid]);
+                if ($isOk) {
+                    $partialOkCount++;
+                } else {
+                    $counts['partial']++;   // পিলের সংখ্যা = শুধু এখনো দেখা হয়নি এমনগুলো
+                }
+                if ($isOk !== $okd) {
+                    continue;   // সাধারণ ভিউতে "ঠিক আছে"-গুলো লুকানো, okd ভিউতে শুধু সেগুলোই
+                }
+                $partialInfo[(int) $rid] = $pr;
+                $byGroup['partial'][] = $partialCand[$rid];
+            }
+        }
     }
 
     // কোর্স-ড্রপডাউনের অপশন রেজিস্ট্রেশনের স্ন্যাপশট থেকে (কোর্স রিনেম/ডিলিটেও অপশন হারায় না)
@@ -400,7 +502,7 @@ require __DIR__ . '/includes/layout-top.php';
 <!-- গ্রুপ পিল -->
 <div class="flex flex-wrap gap-2 mb-5">
     <?php foreach ($groupLabels as $gk => $glabel): ?>
-        <a href="<?= e(ifx_url(['g' => $gk, 'page' => null])) ?>"
+        <a href="<?= e(ifx_url(['g' => $gk, 'page' => null, 'okd' => null])) ?>"
            class="px-4 py-2 rounded-xl text-sm font-semibold <?= $group === $gk ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 shadow' ?>">
             <?= e($glabel) ?>
             <span class="ml-1 <?= $group === $gk ? 'text-white' : 'text-gray-400' ?>">(<?= (int) $counts[$gk] ?>)</span>
@@ -411,6 +513,7 @@ require __DIR__ . '/includes/layout-top.php';
 <!-- ফিল্টার (সার্ভার-সাইড; id গার্ড লিস্টে আছে বলে অটো-সার্চ বক্স বসে না) -->
 <form method="get" id="ifxFilterForm" class="bg-white rounded-2xl shadow p-4 mb-6 flex flex-wrap gap-3 items-end">
     <input type="hidden" name="g" value="<?= e($group) ?>">
+    <?php if ($okd): ?><input type="hidden" name="okd" value="1"><?php endif; ?>
     <div class="flex-1" style="min-width:180px">
         <label class="block text-gray-500 text-xs font-semibold mb-1">নাম বা মোবাইল</label>
         <input type="search" name="q" id="ifxSearch" value="<?= e($activeFilters['q'] ?? '') ?>" placeholder="খুঁজুন…"
@@ -448,12 +551,101 @@ require __DIR__ . '/includes/layout-top.php';
     </form>
 <?php endif; ?>
 
+<?php if ($group === 'partial'): ?>
+<div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-4 text-sm text-amber-900">
+    <p class="font-bold mb-1">🧩 এখানে কী আছে</p>
+    <p>এদের খাতা ও বইয়ের আয় মিলছে, কিন্তু কোনো কিস্তিতে <b>যতটুকু পাওনা তার চেয়ে কম জমা</b> বসানো।
+       পুরনো নিয়মে (কনফার্ম করলেই কোর্সের দাম আয়ে বসত) অনেক খাতায় এভাবে টাকা ভাগ হয়ে গিয়েছিল —
+       যেমন রেজি ফি পুরো আর বেতনে ৳290 — অথচ আসলে হয়তো শুধু রেজি ফি এসেছিল।</p>
+    <p class="mt-1">🔴 <b>এখান থেকে কিছুই নিজে বদলায় না</b> — কেউ সত্যিই অর্ধেক টাকা দিয়ে থাকতে পারেন।
+       ভুল হলে <b>“খাতা ঠিক করুন”</b> চেপে অর্ডারের টাকার খাতায় জমা বদলান; ঠিক থাকলে টিক দিয়ে <b>“✓ ঠিক আছে”</b> চাপুন, তালিকা থেকে সরে যাবে।</p>
+    <p class="mt-2">
+        <?php if ($okd): ?>
+            <a href="<?= e(ifx_url(['okd' => null, 'page' => null])) ?>" class="font-semibold text-indigo-600">← বাকি তালিকায় ফিরুন</a>
+        <?php elseif ($partialOkCount > 0): ?>
+            <a href="<?= e(ifx_url(['okd' => '1', 'page' => null])) ?>" class="font-semibold text-indigo-600">“ঠিক আছে” বলা <?= (int) $partialOkCount ?> টি দেখুন →</a>
+        <?php endif; ?>
+    </p>
+</div>
+<?php endif; ?>
+
 <?php if (!$rows): ?>
     <div class="empty-state">
         <div class="empty-ic">✅</div>
         <p class="font-bold text-gray-700">এই তালিকায় কিছু নেই</p>
         <p class="text-gray-500 text-sm mt-1">এখানে মেলানোর মতো কোনো অর্ডার নেই।</p>
     </div>
+<?php elseif ($group === 'partial'): ?>
+
+<?php /* 🔴 আলাদা ফর্ম — action=partial-ok শুধু লুকানোর চিহ্ন বসায়, টাকা ছোঁয় না।
+         টেবিলটা মোড়কের সরাসরি সন্তান (মোবাইল কার্ড-লেআউটের শর্ত), ফর্ম মোড়কের বাইরে। */ ?>
+<form method="post" action="income-fix.php?action=partial-ok" id="ifxPartialForm"
+      onsubmit="if(!this.querySelector('.ifx-ok:checked')){showConfirmModal('কোনো সারিতে টিক দেওয়া হয়নি।',function(){},'কিছু বাছা হয়নি');return false;}return true;">
+    <?= csrf_field() ?>
+    <input type="hidden" name="return" value="<?= e($curReturn) ?>">
+    <input type="hidden" name="mode" value="<?= $okd ? 'undo' : 'ok' ?>">
+    <div class="bg-white rounded-2xl shadow overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead class="bg-gray-50 text-gray-500 text-xs uppercase">
+                <tr>
+                    <th class="text-left px-4 py-3">শিক্ষার্থী</th>
+                    <th class="text-left px-4 py-3">কোর্স / আইটেম</th>
+                    <th class="text-left px-4 py-3">আংশিক জমার কিস্তি</th>
+                    <th class="text-left px-4 py-3">বইয়ে আয়</th>
+                    <th class="text-left px-4 py-3">কী করবেন</th>
+                </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($rows as $row):
+                $rid = (int) $row['id'];
+            ?>
+                <tr class="border-b last:border-0">
+                    <td class="px-4 py-3">
+                        <div class="font-semibold text-gray-800"><?= e($row['customer_name']) ?></div>
+                        <a href="tel:<?= e($row['phone']) ?>" class="text-xs text-gray-500"><?= e($row['phone']) ?></a>
+                    </td>
+                    <td class="px-4 py-3">
+                        <div class="text-gray-700"><?= e($row['item_title']) ?></div>
+                        <div class="text-xs text-gray-400"><?= e($row['batch'] ?: '') ?></div>
+                    </td>
+                    <td class="px-4 py-3">
+                        <div class="min-w-0">
+                        <?php foreach ($partialInfo[$rid] ?? [] as [$pl, $pn, $pp]): ?>
+                            <div class="text-xs text-gray-700 break-words"><?= e($pl) ?>: জমা <b class="text-amber-700"><?= e($money($pp)) ?></b> / পাওনা <?= e($money($pn)) ?></div>
+                        <?php endforeach; ?>
+                        </div>
+                    </td>
+                    <td class="px-4 py-3 whitespace-nowrap font-bold text-green-700"><?= e($money((float) $row['booked'])) ?></td>
+                    <td class="px-4 py-3">
+                        <div class="min-w-0 flex flex-wrap items-center gap-3">
+                            <a href="registrations.php?action=view&amp;id=<?= $rid ?>&amp;return=<?= rawurlencode($curReturn) ?>" target="_blank"
+                               class="text-indigo-600 font-semibold text-sm">💰 খাতা ঠিক করুন</a>
+                            <label class="flex items-center gap-1 text-sm text-gray-700">
+                                <input type="checkbox" name="ok[]" value="<?= $rid ?>" class="ifx-ok w-4 h-4">
+                                <?= $okd ? 'আবার দেখান' : 'ঠিক আছে' ?>
+                            </label>
+                        </div>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    <div class="mt-4 flex flex-wrap gap-3 items-center">
+        <button type="submit" class="bg-indigo-600 text-white px-6 py-3 rounded-xl font-bold"><?= $okd ? '↩ টিক দেওয়াগুলো আবার দেখান' : '✓ টিক দেওয়াগুলো ঠিক আছে' ?></button>
+        <p class="text-gray-500 text-xs">টাকার হিসাব কিছুই বদলাবে না — শুধু এই তালিকা থেকে সরবে/ফিরবে।</p>
+    </div>
+</form>
+
+<?php if ($pages > 1): ?>
+<div class="flex flex-wrap gap-2 mt-6">
+    <?php for ($i = 1; $i <= $pages; $i++): ?>
+        <a href="<?= e(ifx_url(['page' => $i > 1 ? $i : null])) ?>"
+           class="px-3 py-2 rounded-xl text-sm font-semibold <?= $i === $page ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 shadow' ?>"><?= $i ?></a>
+    <?php endfor; ?>
+</div>
+<?php endif; ?>
+
 <?php else: ?>
 
 <form method="post" action="income-fix.php?action=fix" id="ifxForm" onsubmit="return ifxConfirm(this);">
