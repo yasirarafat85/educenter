@@ -167,7 +167,7 @@ function admin_staff_tasks(): array
         'group-add' => [
             'label' => 'গ্রুপে যোগ হলে টিক দেওয়া (তোলা যায় না)',
             'hint'  => 'ফেসবুক/মেসেঞ্জার গ্রুপে যোগ হলে ✓ — একবার দিলে স্টাফ আর তুলতে পারবে না, শুধু মূল অ্যাডমিন পারবেন।',
-            'allow' => [['registrations.php', 'quick-group'], ['course-parcel.php', 'group']],
+            'allow' => [['registrations.php', 'quick-group'], ['course-parcel.php', 'group'], ['group-match.php', 'scan'], ['group-match.php', 'group-tick']],
         ],
     ];
 }

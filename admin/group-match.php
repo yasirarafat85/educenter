@@ -505,7 +505,7 @@ foreach ($showSnap['entries'] as $en) {
     }
 }
 $gmRunId = (int) ($saved ?: ($viewRun['id'] ?? 0));
-$gmCanTick = admin_can('orders', 'edit') || admin_can('parcel', 'edit');
+$gmCanTick = admin_can('orders', 'edit') || admin_can('parcel', 'edit') || admin_task_granted('group-add');
 ?>
 <?php if ($gmCand && $gmCanTick): ?>
 <form method="post" action="<?= e(gm_url($sel)) ?>&amp;action=group-tick" id="gmTickForm"

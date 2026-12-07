@@ -1217,7 +1217,8 @@ Brute-force protection (login_attempts, ৫/১৫মিন), CSRF সব ফর
   দুটোই লাগবে — allow-তালিকা + হ্যান্ডলার-গার্ড।**
 - **`order-confirm`** → `registrations.php` `update-status`। হ্যান্ডলার-গার্ড: `!super && !admin_can('orders','edit')`
   হলে **শুধু `status==='confirmed'` ও `$reg['status']==='pending'`** (বাসি/জাল POST-ও আটকায়)।
-- **`group-add`** → `registrations.php` `quick-group` **ও** `course-parcel.php` `action=group`।
+- 🔴 **সাইডবারের গার্ডে `admin_task_opens_page('<পাতা>')`-ও দিন** (২০২৬-১২-০৭) — নাহলে শুধু-স্টাফ-কাজ মডারেটর পাতা খুলতে পারেন কিন্তু মেনুতে লিংক দেখেন না (registrations · course-parcel · group-match-এ দেওয়া)। নতুন কাজের allow-তালিকায় পাতা যোগ করলে nav-এও।
+- **`group-add`** → `registrations.php` `quick-group` **ও** `course-parcel.php` `action=group` **ও** `group-match.php` `group-tick`।
   🔴 **একমুখী**: `$val===0 && !admin_is_super()` → টিক তোলা আটকানো (**সব মডারেটর**, শুধু মূল অ্যাডমিন তুলতে পারেন)।
   টিক বসালে **কে/কখন** লেখে `reg_group_stamp()` (শেয়ার্ড **`admin/includes/courier-notes.php`**-এ, দুই পেজই ডাকে;
   `db_has_column()` গার্ড — মাইগ্রেশনের আগে চুপচাপ বাদ)। কলাম: `fb_group_by`/`fb_group_at`/`msgr_group_by`/`msgr_group_at`

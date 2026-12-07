@@ -114,10 +114,12 @@ function admin_nav_groups(): array
     if (admin_can('parcel') || admin_can('orders')) {
         $daily[] = ['key' => 'month-work', 'href' => 'month-work.php', 'file' => 'month-work.php', 'icon' => 'calendar-check', 'label' => 'এই মাসের কাজ'];
     }
-    if (admin_can('orders')) {
+    // 🧩 স্টাফ-কাজ (শুধু কনফার্ম / গ্রুপে টিক) পাওয়া মডারেটরও লিংকটা দেখেন — নাহলে পাতা
+    //    খোলার অনুমতি থাকলেও মেনুতে পৌঁছানোর পথ থাকত না (admin_task_opens_page = গার্ডের প্রতিধ্বনি)
+    if (admin_can('orders') || admin_task_opens_page('registrations.php')) {
         $daily[] = ['key' => 'registrations', 'href' => 'registrations.php', 'file' => 'registrations.php', 'icon' => 'clipboard-list', 'label' => 'রেজিস্ট্রেশন/অর্ডার'];
     }
-    if (admin_can('parcel')) {
+    if (admin_can('parcel') || admin_task_opens_page('course-parcel.php')) {
         $daily[] = ['key' => 'course-parcel', 'href' => 'course-parcel.php', 'file' => 'course-parcel.php', 'icon' => 'package-check', 'label' => 'কোর্স পার্সেল'];
     }
     // 🖨️ পার্সেল লেবেল — permissions.php-এর ম্যাপের হুবহু প্রতিধ্বনি (parcel বা orders)
@@ -163,7 +165,7 @@ function admin_nav_groups(): array
     if (admin_can('orders')) {
     }
     // 👥 গ্রুপ মিলিয়ে দেখা — parcel বা orders, যেকোনো একটা থাকলেই (permissions.php-এর ম্যাপের সাথে মিল)
-    if (admin_can('parcel') || admin_can('orders')) {
+    if (admin_can('parcel') || admin_can('orders') || admin_task_opens_page('group-match.php')) {
         $sometimes[] = ['key' => 'group-match', 'href' => 'group-match.php', 'file' => 'group-match.php', 'icon' => 'users-round', 'label' => 'গ্রুপ মিলিয়ে দেখা'];
     }
     if (admin_can('orders')) {
