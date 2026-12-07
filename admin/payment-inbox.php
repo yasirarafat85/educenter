@@ -140,6 +140,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $db->commit();
             pclaim_after_verified($db, (int) ($claim['registration_id'] ?? 0));   // 🔗 গ্রুপের লিংক (মেসেঞ্জার সুইচ চালু থাকলে)
+
+            /* ⚡ এক ক্লিকে মিলিয়ে খাতায় বসানো (২০২৬-১২-০৭, ইউজারের চাওয়া) — "খাতায়ও বসান"
+             *    টিক থাকলে যাচাইয়ের ঠিক পরেই শেয়ার্ড `pclaim_post_one()` (claim-post-এর হুবহু
+             *    একই পথ; আলাদা টাকার কোড নেই)। অঙ্কটা অ্যাডমিন ঘরে দেখে দেন — অনুমান নয়।
+             *    বসাতে ব্যর্থ হলেও যাচাইটা থেকে যায়, তখন "💰 খাতায় বসান" আলাদা চাপা যায়। */
+            if (!empty($_POST['post']) && !empty($claim['registration_id'])) {
+                $amount = round((float) str_replace(',', '', (string) ($_POST['amount'] ?? '0')), 2);
+                $res = pclaim_post_one($db, $id, $amount, !empty($_POST['confirm_order']), (int) ($_SESSION['admin_id'] ?? 0));
+                if ($res['ok']) {
+                    set_flash('success', '✅ মিলিয়ে দেওয়া হলো, আর ' . pi_money($res['amount']) . ' টাকার খাতায় বসানো হলো।'
+                        . ($res['confirmed'] ? ' অর্ডারটাও কনফার্ম করা হলো।' : '')
+                        . ' বইয়ের মোট আয় ' . pi_money($res['incBefore']) . ' → ' . pi_money($res['incAfter']) . '।'
+                        . ' এখন বাকি ' . pi_money($res['balance']) . '।');
+                } else {
+                    set_flash('error', 'দাবিটা "যাচাই হয়েছে" হলো, কিন্তু খাতায় বসানো যায়নি: ' . $res['err']
+                        . ' — অ্যাকশন ঘরে "💰 খাতায় বসান" দিয়ে আবার চেষ্টা করুন।');
+                }
+                redirect('payment-inbox.php');
+            }
             set_flash('success', 'দাবিটা "যাচাই হয়েছে" হিসেবে চিহ্নিত হলো। এখন অ্যাকশন ঘরে "💰 খাতায় বসান" বোতামটা চাপলেই টাকাটা অর্ডারের খাতায় ও আয়ে যাবে।');
         } catch (Throwable $e) {
             if ($db->inTransaction()) {
@@ -576,6 +595,27 @@ require_once __DIR__ . '/includes/layout-top.php';
         <?php if (!$claims): ?>
             <tr><td colspan="6" class="px-3 py-6 text-center text-gray-500">এখনো কোনো দাবি আসেনি।</td></tr>
         <?php endif; ?>
+        <?php
+        /* ⚡ "মিলিয়ে দিন" ফর্মগুলোর ভেতরের বাড়তি ঘর — অঙ্ক + "খাতায়ও বসান" টিক
+         *    (+ pending হলে "কনফার্ম")। একই claim-ok হ্যান্ডলার, তাই একটাই পথ।
+         *    অর্ডারে জোড়া না থাকলে বা edit cap না থাকলে কিছুই আসে না। */
+        $okPostFields = function (array $c, float $amt) use ($regStatuses): string {
+            if (empty($c['registration_id'])) {
+                return '';
+            }
+            $h  = '<div class="flex items-center mt-1" style="gap:.35rem;flex-wrap:wrap">'
+                . '<label class="flex items-center text-xs text-gray-700" style="gap:.3rem">'
+                . '<input type="checkbox" name="post" value="1" checked> খাতায়ও বসান</label>'
+                . '<span class="text-xs text-gray-500">৳</span>'
+                . '<input type="number" name="amount" step="0.01" min="0" value="' . e(number_format($amt, 2, '.', '')) . '"'
+                . ' class="border rounded-lg px-2 py-1 text-sm" style="width:92px;min-width:0" aria-label="খাতায় বসানোর অঙ্ক"></div>';
+            if (($regStatuses[(int) $c['registration_id']] ?? '') === 'pending') {
+                $h .= '<label class="flex items-center text-xs text-gray-600 mt-1" style="gap:.3rem">'
+                    . '<input type="checkbox" name="confirm_order" value="1" checked> অর্ডারটাও কনফার্ম করুন</label>';
+            }
+            return $h;
+        };
+        ?>
         <?php foreach ($claims as $c): ?>
             <tr class="border-t">
                 <td class="px-3 py-2">
@@ -647,11 +687,12 @@ require_once __DIR__ . '/includes/layout-top.php';
                                 <?php /* 🔴 sms_id সহ পাঠানো হয় — নাহলে অনুমোদনের পরেও বার্তাটা
                                          "দাবি হয়নি এমন টাকা" তালিকায় পড়ে থাকত (এক টাকা দুইবার গোনার ঝুঁকি) */ ?>
                                 <form method="post" action="payment-inbox.php?action=claim-ok" class="inline mt-1"
-                                      onsubmit="return confirmSubmit(this, 'নিজে দেখে নিশ্চিত হয়েছেন যে টাকাটা এসেছে? বার্তাটা এই দাবির সাথে জোড়া লেগে যাবে। 🔴 এই ধাপে টাকার খাতায় কিছুই বসবে না — তার জন্য পরে “💰 খাতায় বসান” বোতামটা চাপতে হবে।')">
+                                      onsubmit="return confirmSubmit(this, 'নিজে দেখে নিশ্চিত হয়েছেন যে টাকাটা এসেছে? বার্তাটা এই দাবির সাথে জোড়া লেগে যাবে। “খাতায়ও বসান” টিক থাকলে ঘরের অঙ্কটা এখনই অর্ডারের খাতায় ও আয়ে বসে যাবে — অঙ্কটা মিলিয়ে নিন। টিক তুলে দিলে শুধু যাচাই হবে।')">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="id" value="<?= (int) $c['id'] ?>">
                                     <input type="hidden" name="sms_id" value="<?= (int) $mSms['id'] ?>">
-                                    <button type="submit" class="text-green-700 font-bold text-xs">✅ ঠিক আছে — মিলিয়ে দিন</button>
+                                    <?= $okPostFields($c, (float) ($mSms['amount'] ?? 0) > 0.009 ? (float) $mSms['amount'] : (float) ($c['amount'] ?? 0)) ?>
+                                    <button type="submit" class="text-green-700 font-bold text-xs mt-1">✅ ঠিক আছে — মিলিয়ে দিন</button>
                                 </form>
                                 <?php endif; ?>
                             </div>
@@ -669,11 +710,12 @@ require_once __DIR__ . '/includes/layout-top.php';
                                 <div class="text-gray-600 mt-1" style="word-break:break-word"><?= e(text_excerpt((string) ($ns['raw_text'] ?? ''), 120)) ?></div>
                                 <?php if (admin_can('orders', 'edit')): ?>
                                 <form method="post" action="payment-inbox.php?action=claim-ok" class="inline mt-1"
-                                      onsubmit="return confirmSubmit(this, 'এই বার্তাটাই এই দাবির টাকা — এভাবে মিলিয়ে দেবেন? এই ধাপে টাকার খাতায় কিছু বসবে না — তার জন্য পরে “💰 খাতায় বসান” চাপতে হবে।')">
+                                      onsubmit="return confirmSubmit(this, 'এই বার্তাটাই এই দাবির টাকা — এভাবে মিলিয়ে দেবেন? “খাতায়ও বসান” টিক থাকলে ঘরের অঙ্কটা এখনই অর্ডারের খাতায় ও আয়ে বসে যাবে — অঙ্কটা মিলিয়ে নিন। টিক তুলে দিলে শুধু যাচাই হবে।')">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="id" value="<?= (int) $c['id'] ?>">
                                     <input type="hidden" name="sms_id" value="<?= (int) $ns['id'] ?>">
-                                    <button type="submit" class="text-green-700 font-bold text-xs">✅ এটাই — মিলিয়ে দিন</button>
+                                    <?= $okPostFields($c, (float) ($ns['amount'] ?? 0) > 0.009 ? (float) $ns['amount'] : (float) ($c['amount'] ?? 0)) ?>
+                                    <button type="submit" class="text-green-700 font-bold text-xs mt-1">✅ এটাই — মিলিয়ে দিন</button>
                                 </form>
                                 <?php endif; ?>
                             </div>
@@ -736,10 +778,11 @@ require_once __DIR__ . '/includes/layout-top.php';
                                  ঐ ক্ষেত্রে TrxID-র ঘরের বোতামটাই ব্যবহার করতে হবে। */ ?>
                         <?php if ($c['status'] === 'new' && empty($matchedBy[(int) $c['id']]) && admin_can('orders', 'edit')): ?>
                         <form method="post" action="payment-inbox.php?action=claim-ok" class="inline"
-                              onsubmit="return confirmSubmit(this, 'নিজে দেখে নিশ্চিত হয়েছেন যে টাকাটা এসেছে? দাবিটা “যাচাই হয়েছে” হয়ে যাবে। 🔴 এই ধাপে টাকার খাতায় কিছুই বসবে না — তার জন্য পরে “💰 খাতায় বসান” বোতামটা চাপতে হবে।')">
+                              onsubmit="return confirmSubmit(this, 'নিজে দেখে নিশ্চিত হয়েছেন যে টাকাটা এসেছে? দাবিটা “যাচাই হয়েছে” হয়ে যাবে। “খাতায়ও বসান” টিক থাকলে ঘরের অঙ্কটা এখনই অর্ডারের খাতায় ও আয়ে বসে যাবে — অঙ্কটা মিলিয়ে নিন। টিক তুলে দিলে শুধু যাচাই হবে।')">
                             <?= csrf_field() ?>
                             <input type="hidden" name="id" value="<?= (int) $c['id'] ?>">
-                            <button type="submit" class="text-green-700 font-bold text-xs">✅ মিলিয়ে দিলাম</button>
+                            <?= $okPostFields($c, (float) ($c['amount'] ?? 0)) ?>
+                            <button type="submit" class="bg-green-600 text-white font-bold text-xs rounded-lg px-2 py-1 mt-1">✅ মিলিয়ে দিলাম</button>
                         </form>
                         <?php endif; ?>
                         <?php if (admin_can('orders', 'delete')): ?>
