@@ -173,6 +173,7 @@ function dd_scan(PDO $db, string $phone): array
     $ls = dd_match_rows($db, 'legacy_students', ['phone', 'father_mobile', 'receiver_phone'], ['customer_name', 'facebook_id'], $last10);
     foreach ($ls as $r) { $out['needles'][] = (string) ($r['customer_name'] ?? ''); $out['needles'][] = (string) ($r['facebook_id'] ?? ''); }
     $add('legacy_students', 'পুরাতন শিক্ষার্থী', 'delete', $ls);
+    $add('wa_campaign_sends', 'WhatsApp খবর পাঠানোর হিসাব', 'delete', dd_match_rows($db, 'wa_campaign_sends', ['phone10'], [], $last10));
     $add('contact_messages', 'যোগাযোগ বার্তা', 'delete', dd_match_rows($db, 'contact_messages', ['phone'], ['name'], $last10));
     $add('student_reports', 'রিপোর্ট কার্ড (PDF সহ)', 'delete', dd_match_rows($db, 'student_reports', ['phone'], ['file_path'], $last10));
     $add('user_login_attempts', 'লগইন-চেষ্টার লগ', 'delete', dd_match_rows($db, 'user_login_attempts', ['phone'], [], $last10));

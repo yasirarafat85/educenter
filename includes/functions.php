@@ -2748,7 +2748,7 @@ function ref_label(PDO $db, string $ref): string
 {
     static $fixed = [
         'msg' => '💬 মেসেঞ্জারের উত্তর (নিয়ম/প্রস্তাব)', 'cmt' => '🗨️ কমেন্টের উত্তর (প্রস্তাব)', 'ai' => '🤖 AI-র উত্তর',
-        'msg-age' => '👶 বয়সের বোতাম', 'wa-int' => '💚 আগ্রহীদের WhatsApp', 'fbpost' => '✍️ AI খসড়ার পোস্ট', 'fb' => '📌 ফেসবুক পোস্ট',
+        'msg-age' => '👶 বয়সের বোতাম', 'wa-int' => '💚 আগ্রহীদের WhatsApp', 'wa-bc' => '📣 WhatsApp খবর', 'fbpost' => '✍️ AI খসড়ার পোস্ট', 'fb' => '📌 ফেসবুক পোস্ট',
     ];
     if (isset($fixed[$ref])) { return $fixed[$ref]; }
     try {

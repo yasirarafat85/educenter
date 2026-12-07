@@ -170,6 +170,9 @@ function admin_nav_groups(): array
         $sometimes[] = ['key' => 'course-interests', 'href' => 'course-interests.php', 'file' => 'course-interests.php', 'icon' => 'heart-handshake',   'label' => 'আগ্রহ তালিকা'];
         $sometimes[] = ['key' => 'legacy-students',  'href' => 'legacy-students.php',  'file' => 'legacy-students.php',  'icon' => 'user-round-search', 'label' => 'পুরাতন শিক্ষার্থী'];
     }
+    if (admin_can('broadcast')) {
+        $sometimes[] = ['key' => 'wa-send', 'href' => 'wa-send.php', 'file' => 'wa-send.php', 'icon' => 'megaphone', 'label' => 'WhatsApp-এ খবর'];
+    }
     if (admin_can('reports')) {
         $sometimes[] = ['key' => 'reports', 'href' => 'reports.php', 'file' => 'reports.php', 'icon' => 'file-text', 'label' => 'রিপোর্ট / ফলাফল'];
     }
@@ -252,7 +255,7 @@ function admin_nav_groups(): array
     $groups[] = ['hub' => 'money',    'icon' => 'pie-chart',      'section' => '💰 টাকা',
         'items' => $pick(['payment-inbox', 'income-fix', 'income', 'expenses', 'finance'])];
     $groups[] = ['hub' => 'parents',  'icon' => 'users',          'section' => '👪 অভিভাবক',
-        'items' => $pick(['users', 'user-requests', 'contact-messages', 'reports', 'legacy-students'])];
+        'items' => $pick(['users', 'user-requests', 'contact-messages', 'wa-send', 'reports', 'legacy-students'])];
     $groups[] = ['hub' => 'facebook', 'icon' => 'message-circle', 'section' => '💬 ফেসবুক',
         'items' => $pick(['meta-inbox', 'meta-knowledge'])];
     $groups[] = ['hub' => 'content',  'icon' => 'file-text',      'section' => '🗂️ কনটেন্ট', 'items' => $content];

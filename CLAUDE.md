@@ -1310,6 +1310,14 @@ PHP-র **নিজের** ভেতরের দুটো বাগ, CVSS **9.
 - **📅 সাপ্তাহিক সারসংক্ষেপ (ঘ-১৪)** meta-knowledge.php `tab=week` (`?days=7|30`) — `mgr_week_window($db,$since,$until)` (প্রতি অংশ নিজের try-তে, না থাকলে null → "—"; রেজিস্ট্রেশন শুধু `type=course`; "ফেসবুক থেকে" = ref_source msg/cmt/ai/msg-age/fbpost/fb-*) · `mgr_week_summary()` (চলতি বনাম আগের সমান জানালা + `meta_open_counts()` + `mai_report()`-এর শীর্ষ ৫ unknown + `mgr_ref_report()`) · `mgr_week_text()` (কপি/wa.me শেয়ার, 🔴 নাম/ফোন নয়)। 🔴 নিছক পড়া, কোনো POST/লেখা নয়। নতুন ref চিহ্ন যোগ করলে "ফেসবুক থেকে"-র তালিকাতেও ভাবুন।
 - **✍️ পোস্টের খসড়া** meta-knowledge.php `tab=post`, `action=post-draft` (edit cap) → `mgr_post_drafts()` → নতুন শেয়ার্ড **`mai_simple_call()`** (meta-ai.php — নিজের system লেখা নিয়ে এক ডাক, খরচ/লগ meta_ai_log-এ, এজেন্টও এটাই ডাকে) · `mgr_post_input()` (🔴 শুধু পাবলিক তথ্য: কোর্স, `course_hide_terms` মেনে দাম, ফিচার, নাম ছাড়া রিভিউ) · `mgr_post_split()` (`===১===` চিহ্নে)। ফলাফল `$_SESSION['mk_post']`-এ, কপি-বোতাম। কিছুই ফেসবুকে পোস্ট হয় না।
 
+## 📣 WhatsApp-এ খবর পাঠানো (`admin/wa-send.php` + `admin/includes/broadcast.php`, ২০২৬-১২-০৭)
+
+- **মানুষ = নম্বর** — `bc_people()` তিন উৎস (registrations বাতিল বাদ · legacy_students · course_interests, শেষ দুটো টেবিল-গার্ড + try/catch) `phone_last10()` ধরে জোড়ে; `normalize_bd_whatsapp()` খালি দিলে বাদ। জন্ম তারিখ `bc_dob_parse()` (Y-m-d / d/m/Y / d-m-Y / d.m.Y, বাংলা অঙ্কও)। ফিল্টার বিশুদ্ধ `bc_filter()` (src/has/hasb/not/amin/amax/q/show — "পর্যন্ত N" মানে N বছরের পুরো বছর)।
+- **খবর** settings `wa_bc_campaigns` (JSON, id = ৮ hex, সর্বোচ্চ ৫০) — মাইগ্রেশন লাগে না। 🔴 বার্তা সবসময় সার্ভারে `bc_message()` দিয়ে (POST-এর লেখায় ভরসা নয়); লিংক নিজের সাইটের হলে `ref_url(…, 'wa-bc')`।
+- **হিসাব** `wa_campaign_sends` (UNIQUE campaign_key+phone10, status sent|skipped) — `bc_log_ready()` না হলে পাঠানো চলে, শুধু ✓/"পরের জন" বন্ধ (**এই ফলব্যাক সরাবেন না**)। একই খবর আবার পাঠাতে `again=1` লাগে।
+- অ্যাকশন (`$_GET['action']`): camp-save/send/next/skip/unmark = edit cap, `delete` (what=camp) = delete cap। send/next ফর্ম `target=_blank` → 302 wa.me।
+- 🔴 কিছুই নিজে পাঠানো হয় না, বাল্ক/অটো বানাবেন না; টাকা/অর্ডার ছোঁয় না। নতুন উৎস টেবিল যোগ করলে `bc_people()`-এ, আর নতুন চিহ্ন হলে `bc_placeholders()` + `bc_message()` দুটোতেই।
+
 ## 🔒 গোপনীয়তা নীতি (`privacy.php`, ২০২৬-১১-১৭)
 
 পাবলিক `/privacy` — মেটা অ্যাপের **Privacy Policy URL** ও **Data deletion instructions URL** (`/privacy#data-deletion`), Google OAuth-এও কাজে লাগে। বাংলা অংশ + নিচে পুরো ইংরেজি সংস্করণ (`#english`, ইচ্ছাকৃত — মেটার রিভিউয়ার ইংরেজি পড়েন)। যোগাযোগের তথ্য সেটিংস থেকে। 🔴 **নিয়ম: নতুন কোনো ব্যক্তিগত তথ্য নেওয়া বা বাইরের সেবায় পাঠানো শুরু করলে (নতুন ফর্মের ঘর, নতুন কুরিয়ার/API, মেসেঞ্জার-বট) এই পাতার বাংলা ও ইংরেজি দুই অংশই একই কমিটে হালনাগাদ করুন এবং `PRIVACY_UPDATED` তারিখ বদলান** — পাতার দাবি আর সাইটের আসল আচরণ মিলতেই হবে। ফুটারের "প্রতিষ্ঠান" কলাম ও নিচের লাইনে লিংক, sitemap-এ আছে।
