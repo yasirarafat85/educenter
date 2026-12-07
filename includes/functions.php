@@ -1211,17 +1211,47 @@ function course_age_key(int $a): string
     return 'y' . $a;
 }
 
+/**
+ * 🧒 আধা বছরের চিপ (২০২৬-১২-০৭, ইউজারের সিদ্ধান্ত — "৩.৫ থেকে শুরু কোর্স ৪-এ গেলে ঝামেলা")।
+ * ভেতরে বয়স "অর্ধেক-একক"-এ (h = বয়স × 2): 7 = 3.5 বছর, 8 = 4 বছর। চিপ h মানে বয়স [h/2, h/2 + 0.5)।
+ * নিয়ম: থেকে ≤ h/2 < পর্যন্ত — 3.5–6 কোর্স আসে 3.5, 4, 4.5, 5, 5.5-এ (3-এ নয়)।
+ * 🔴 পূর্ণ বছরের চাবি আগের মতোই 'y4' (পুরনো ?age=y4 লিংক ভাঙে না), আধা বছর 'y3.5'।
+ * 🔴 মেসেঞ্জারের বয়সের বোতাম (meta-growth.php) পূর্ণ বছরের course_age_years()-ই ব্যবহার করে — ওটা অপরিবর্তিত।
+ */
+function course_age_halves(array $item): ?array
+{
+    $r = course_age_range($item);
+    if ($r === null) { return null; }
+    [$lo, $hi] = $r;
+    if ($lo == $hi) { return [(int) floor($lo * 2)]; }
+    $out = [];
+    for ($h = (int) ceil($lo * 2 - 1e-9); $h < $hi * 2 - 1e-9 && $h < COURSE_AGE_MAX * 2; $h++) { $out[] = $h; }
+    return $out ?: [(int) floor($lo * 2)];
+}
+
+/** অর্ধেক-একক → চাবি: 8 → 'y4', 7 → 'y3.5' */
+function course_age_hkey(int $h): string
+{
+    return 'y' . intdiv($h, 2) . ($h % 2 ? '.5' : '');
+}
+
+/** অর্ধেক-একক → চিপের লেখা: "4 বছর" / "3.5 বছর" */
+function course_age_hlabel(int $h): string
+{
+    return intdiv($h, 2) . ($h % 2 ? '.5' : '') . ' বছর';
+}
+
 /** ?age= থেকে আসা চাবি বৈধ কিনা (হোয়াইটলিস্ট) */
 function course_age_key_valid(string $k): bool
 {
-    return (bool) preg_match('/^y([0-9]|1[0-7])$/', $k);
+    return (bool) preg_match('/^y([0-9]|1[0-7])(\.5)?$/', $k);
 }
 
-/** কার্ডের মোড়কে বসানোর অ্যাট্রিবিউট — courses.php-এর ফিল্টার JS এটা পড়ে */
+/** কার্ডের মোড়কে বসানোর অ্যাট্রিবিউট — courses.php-এর ফিল্টার JS এটা পড়ে (বয়সহীন = 'all', শুধু "সব বয়স"-এ দেখায়) */
 function course_age_attr(array $item): string
 {
-    $ys = course_age_years($item);
-    $v = $ys === null ? 'all' : implode(' ', array_map('course_age_key', $ys));
+    $hs = course_age_halves($item);
+    $v = $hs === null ? 'all' : implode(' ', array_map('course_age_hkey', $hs));
     return ' data-age="' . e($v) . '"';
 }
 
@@ -1260,6 +1290,38 @@ function course_age_chip_years(array $rows): array
 }
 
 /**
+ * ওয়েবসাইটের চিপ — অর্ধেক-এককে। পূর্ণ বছরের চিপ যেখানে কোর্স আছে সেখানেই; আধা বছরের চিপ (3.5)
+ * শুধু তখনই যখন তার কোর্সের তালিকা আগের পূর্ণ বছরের (3) থেকে আলাদা — নাহলে একই ফলের দুটো চিপ হতো।
+ * শেষ সীমা course_age_chip_years()-এর একই নিয়মে ("4+" কোর্স 17 পর্যন্ত চিপ বানায় না)।
+ */
+function course_age_chip_halves(array $rows): array
+{
+    $cap = 0;
+    foreach ($rows as $r) {
+        $hi = course_age_num($r['age_max'] ?? '');
+        $lo = course_age_num($r['age_min'] ?? '');
+        if ($hi !== null) { $cap = max($cap, (int) ceil($hi * 2 - 1e-9) - 1, (int) floor(($lo ?? $hi) * 2)); }
+        elseif ($lo !== null) { $cap = max($cap, (int) floor($lo * 2)); }
+    }
+    $sets = [];
+    foreach (array_values($rows) as $i => $r) {
+        $hs = course_age_halves($r);
+        if ($hs === null) { continue; }
+        foreach ($hs as $h) { if ($h <= $cap) { $sets[$h][$i] = true; } }
+    }
+    ksort($sets);
+    $out = [];
+    foreach ($sets as $h => $set) {
+        if ($h % 2) {
+            $prev = $sets[$h - 1] ?? null;
+            if ($prev !== null && array_keys($prev) == array_keys($set)) { continue; }
+        }
+        $out[] = (int) $h;
+    }
+    return $out;
+}
+
+/**
  * "আপনার সন্তানের বয়স কত?" — চিপ-সারি (আড়াআড়ি সরানো যায়, পাশে ‹ › তীর) + ড্রপডাউন।
  * $mode = 'filter' → কোর্স পাতায় (পাতার JS ছাঁকে); 'link' → হোমপেজে courses?age=… লিংক।
  * 🔴 চিপ ও ড্রপডাউন একই চাবি পাঠায় (একই data-age-pick / value) — দুটো আলাদা নিয়ম নয়।
@@ -1267,8 +1329,8 @@ function course_age_chip_years(array $rows): array
 function render_age_chips(array $rows, string $mode = 'filter', string $active = ''): string
 {
     if (!course_age_any($rows)) { return ''; }
-    $years = course_age_chip_years($rows);
-    if (!$years) { return ''; }
+    $halves = course_age_chip_halves($rows);
+    if (!$halves) { return ''; }
     $mk = function (string $key, string $label) use ($mode, $active) {
         if ($mode === 'link') {
             $href = $key === '' ? 'courses' : 'courses?age=' . rawurlencode($key) . '#cix-age';
@@ -1279,10 +1341,11 @@ function render_age_chips(array $rows, string $mode = 'filter', string $active =
     };
     $chips = [$mk('', 'সব বয়স')];
     $opts = '<option value="">সব বয়স</option>';
-    foreach ($years as $a) {
-        $k = course_age_key($a);
-        $chips[] = $mk($k, $a . ' বছর');
-        $opts .= '<option value="' . e($k) . '"' . ($active === $k ? ' selected' : '') . '>' . $a . ' বছর</option>';
+    foreach ($halves as $h) {
+        $k = course_age_hkey($h);
+        $lb = course_age_hlabel($h);
+        $chips[] = $mk($k, $lb);
+        $opts .= '<option value="' . e($k) . '"' . ($active === $k ? ' selected' : '') . '>' . e($lb) . '</option>';
     }
     $selAttr = $mode === 'link' ? ' data-age-go' : ' data-age-select';
     $html = '<div class="age-bar" id="cix-age">'
@@ -1294,7 +1357,7 @@ function render_age_chips(array $rows, string $mode = 'filter', string $active =
         . '<div class="age-chips" role="group" aria-label="বয়স অনুযায়ী কোর্স">' . implode('', $chips) . '</div>'
         . '<button type="button" class="age-arrow age-next" aria-label="পরের বয়স" hidden>›</button>'
         . '</div>'
-        . '<p class="age-hint">চিপ সরিয়ে বা উপরের তালিকা থেকে বয়স বেছে নিন — "6 বছর" মানে ৬ পূর্ণ হয়েছে, ৭ হয়নি।</p>'
+        . '<p class="age-hint">চিপ সরিয়ে বা উপরের তালিকা থেকে বয়স বেছে নিন — "6 বছর" মানে ৬ পূর্ণ হয়েছে, ৭ হয়নি; "3.5 বছর" মানে সাড়ে তিন।</p>'
         . '</div>';
     return $html . age_chips_script();
 }

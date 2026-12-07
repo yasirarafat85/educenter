@@ -131,8 +131,8 @@ require __DIR__ . '/includes/site-header.php';
     function apply(key) {
         var shown = 0;
         items.forEach(function (el) {
-            var ok = !key || (' ' + (el.getAttribute('data-age') || '') + ' ').indexOf(' ' + key + ' ') >= 0
-                || (el.getAttribute('data-age') || '') === 'all';
+            // 🔴 বয়স না দেওয়া কোর্স ('all') শুধু "সব বয়স"-এ (২০২৬-১২-০৭, ইউজারের সিদ্ধান্ত)
+            var ok = !key || (' ' + (el.getAttribute('data-age') || '') + ' ').indexOf(' ' + key + ' ') >= 0;
             el.style.display = ok ? '' : 'none';
             if (ok) shown++;
         });
