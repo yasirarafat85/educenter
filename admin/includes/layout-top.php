@@ -737,6 +737,7 @@ function nav_active(string $file, string $currentFile, string $entity = '', stri
             </div>
             <!-- মোবাইলে (sm এর নিচে) পুরো ডান ক্লাস্টার (থিম পিকার + নাম) লুকানো — নাহলে ৮টা রঙের ডট
                  হেডারের জায়গা নিয়ে পেজ টাইটেল চাপা দিত। থিম বদলানো ট্যাবলেট/ডেস্কটপে (sm+) থাকবে। -->
+            <div class="flex items-center gap-2 flex-shrink-0">
             <div class="hidden sm:flex items-center gap-3 flex-shrink-0">
                 <!-- থিম পিকার — রঙের বিন্দুতে ক্লিক করলে পুরো প্যানেলের থিম বদলায় (localStorage এ সেভ হয়) -->
 <?php // 🎨 চেহারা পিকার — `[data-skin-picker]` দিয়ে চিহ্নিত, দুটো ইনস্ট্যান্স layout-bottom-এর JS একসাথে সিঙ্কে রাখে ?>
@@ -757,6 +758,14 @@ function nav_active(string $file, string $currentFile, string $entity = '', stri
                     <button type="button" class="theme-dot" data-theme-id="carbon"   style="background:#F59E0B" title="Carbon (dark)" aria-label="রঙ: Carbon (dark)"></button>
                 </div>
                 <span class="adm-hname text-sm text-gray-600 hidden sm:inline"><?= e(current_admin_name()) ?></span>
+            </div>
+            <?php // 🚪 উপরেও লগআউট (২০২৬-১২-০৭, ইউজারের চাওয়া) — সাইডবারের একই POST + CSRF ফর্ম, ফোনেও দেখায় ?>
+            <form method="post" action="logout.php" class="no-print flex-shrink-0" style="margin:0">
+                <?= csrf_field() ?>
+                <button type="submit" title="লগআউট" aria-label="লগআউট" class="adm-tap p-2 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50" style="display:inline-flex;align-items:center;gap:.35rem;font-size:.85rem;font-weight:600">
+                    <i data-lucide="log-out" class="w-4 h-4"></i><span class="hidden sm:inline">লগআউট</span>
+                </button>
+            </form>
             </div>
         </header>
         <main class="p-4 md:p-6 flex-1">
