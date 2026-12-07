@@ -6,8 +6,8 @@
 // অ্যাডমিন গ্রুপের সদস্য-তালিকা **পেস্ট** করেন (অথবা স্ক্রিনশট দিলে ব্রাউজারেই OCR চলে),
 // পেজটা সেই নামগুলো ঐ কোর্স-ব্যাচের রেজিস্ট্রেশনের **ফেসবুক আইডি নাম** ও নামের সাথে মেলায়।
 //
-// 🔴🔴 এই পেজ **কিছুই লেখে না** — নিছক রিপোর্ট (ইউজারের সিদ্ধান্ত)। গ্রুপের টিক/স্ট্যাটাস
-//    কিছুই বদলায় না; যা দেখানো হয় তা দেখে অ্যাডমিন নিজে সিদ্ধান্ত নেন।
+// 🔴🔴 মেলানো নিজে **কিছুই বদলায় না** — নিছক রিপোর্ট। একমাত্র ব্যতিক্রম (২০২৬-১২-০৭, ইউজারের চাওয়া):
+//    অ্যাডমিন নিজে বেছে "✓ গ্রুপের টিক দিন" চাপলে `action=group-tick` শুধু টিক **দেয়**।
 // 🔴 OCR **সার্ভারে নয়, ব্রাউজারে** (tesseract.js, নিজেদের সার্ভারে রাখা) — ছবিটা কোথাও
 //    আপলোডই হয় না, শুধু পড়া লেখাটা টেক্সট-বাক্সে বসে। তাই কোনো ফাইল সংরক্ষণ/পরিষ্কারের
 //    ঝামেলা নেই, আর শিক্ষার্থীদের নাম বাইরের কোনো সার্ভিসে যায় না।
@@ -108,9 +108,9 @@ function gm_history_ready(?PDO $db): bool
  * 🔴 হুবহু একই লেখা পরপর দুইবার মেলালে **নতুন সারি বসে না**, আগেরটার সময় হালনাগাদ হয় —
  *    OCR-এর লেখা ঠিক করতে করতে কেউ ৫ বার চাপলে হিস্ট্রি আবর্জনায় ভরে যেত।
  */
-function gm_history_save(PDO $db, array $ctx, string $raw, array $snap): bool
+function gm_history_save(PDO $db, array $ctx, string $raw, array $snap): int
 {
-    if (!gm_history_ready($db)) { return false; }
+    if (!gm_history_ready($db)) { return 0; }
     try {
         $st = $db->prepare(
             'SELECT id FROM group_match_runs
@@ -120,7 +120,7 @@ function gm_history_save(PDO $db, array $ctx, string $raw, array $snap): bool
         $st->execute(['i' => $ctx['item_id'], 'b' => $ctx['batch'], 'r' => $raw]);
         $dupe = (int) ($st->fetchColumn() ?: 0);
         $json = json_encode($snap, JSON_UNESCAPED_UNICODE);
-        if ($json === false) { return false; }
+        if ($json === false) { return 0; }
 
         if ($dupe > 0) {
             $db->prepare('UPDATE group_match_runs SET result_json = :j, n_group = :g, n_matched = :m,
@@ -129,7 +129,7 @@ function gm_history_save(PDO $db, array $ctx, string $raw, array $snap): bool
                    'j' => $json, 'g' => $snap['stats']['group'], 'm' => $snap['stats']['matched'],
                    'u' => $snap['stats']['unmatched'], 'x' => $snap['stats']['missing'], 'id' => $dupe,
                ]);
-            return true;
+            return $dupe;
         }
 
         $db->prepare(
@@ -144,6 +144,7 @@ function gm_history_save(PDO $db, array $ctx, string $raw, array $snap): bool
             'g' => $snap['stats']['group'], 'm' => $snap['stats']['matched'],
             'u' => $snap['stats']['unmatched'], 'x' => $snap['stats']['missing'],
         ]);
+        $newId = (int) $db->lastInsertId();
 
         // পুরনো রান ছাঁটাই — সবচেয়ে নতুন GM_KEEP_RUNS টা রেখে বাকিগুলো
         // (🔴 LIMIT ইচ্ছাকৃতভাবে int-কাস্ট করে সরাসরি SQL-এ — কোডে লেখা ধ্রুবক,
@@ -153,9 +154,9 @@ function gm_history_save(PDO $db, array $ctx, string $raw, array $snap): bool
         if ($cut > 0) {
             $db->prepare('DELETE FROM group_match_runs WHERE id <= :c')->execute(['c' => $cut]);
         }
-        return true;
+        return $newId;
     } catch (PDOException $ex) {
-        return false;
+        return 0;
     }
 }
 
@@ -164,7 +165,7 @@ $raw    = '';
 $result = null;
 $parsed = null;
 $snap   = null;
-$saved  = false;
+$saved  = 0;   // সংরক্ষিত রানের id (০ = জমা হয়নি)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['action'] ?? '') === 'scan') {
     if (!csrf_verify()) {
         set_flash('error', 'ফর্ম টোকেন মিলছে না।');
@@ -203,6 +204,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['action'] ?? '') === 'delete
         }
     }
     header('Location: ' . gm_url($sel));
+    exit;
+}
+
+/* ── ✅ একসাথে গ্রুপের টিক (`action=group-tick`, ২০২৬-১২-০৭, ইউজারের চাওয়া)
+ * মেলানোর ফলাফল থেকে "গ্রুপে আছেন অথচ টিক নেই" সারিগুলো বেছে এক চাপে টিক।
+ * 🔴 এই পাতার একমাত্র লেখা যা গ্রুপের টিক ছোঁয় — আর সেটাও **শুধু অ্যাডমিন চাপলে**,
+ *    বাছাই তিনি নিজে দেখে করেন (ঝাপসা মিল ডিফল্টে টিক-ছাড়া)।
+ * 🔴 সার্ভার প্রতিটা id নতুন করে যাচাই করে: ঐ বাছা কোর্স-ব্যাচেরই · বাতিল নয় · ঐ গ্রুপের
+ *    টিক এখনো ০ — নাহলে নীরবে বাদ। শুধু টিক **দেওয়া** যায়, তোলা নয়।
+ * 🔴 কলামের নাম হোয়াইটলিস্ট থেকে (quick-group-এর হুবহু নিয়ম), কে/কখন `reg_group_stamp()`। */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['action'] ?? '') === 'group-tick') {
+    require_once __DIR__ . '/includes/courier-notes.php';
+    $back = gm_url($sel, ['run' => (int) ($_POST['run_id'] ?? 0) ?: null]);
+    if (!csrf_verify()) {
+        set_flash('error', 'ফর্ম টোকেন মিলছে না।');
+        header('Location: ' . $back);
+        exit;
+    }
+    $column = ($_POST['field'] ?? '') === 'fb' ? 'fb_group_added' : 'messenger_group_added';
+    $label  = $column === 'fb_group_added' ? 'ফেসবুক' : 'মেসেঞ্জার';
+    $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['ids'] ?? [])), fn($v) => $v > 0)));
+    $ids = array_slice($ids, 0, 500);
+    $done = 0; $skipped = 0;
+    if ($selItemId > 0 && $ids) {
+        $chk = $db->prepare(
+            "SELECT id, $column AS t FROM registrations
+             WHERE id = :id AND type = 'course' AND item_id = :i AND COALESCE(batch, '') = :b AND status <> 'cancelled'"
+        );
+        $upd = $db->prepare("UPDATE registrations SET $column = 1 WHERE id = :id AND $column = 0");
+        foreach ($ids as $rid) {
+            $chk->execute(['id' => $rid, 'i' => $selItemId, 'b' => $selBatch]);
+            $r = $chk->fetch();
+            if (!$r || (int) $r['t'] === 1) { $skipped++; continue; }
+            $upd->execute(['id' => $rid]);
+            if ($upd->rowCount() > 0) {
+                reg_group_stamp($db, $rid, $column, 1);
+                $done++;
+            } else {
+                $skipped++;
+            }
+        }
+    }
+    set_flash($done > 0 ? 'success' : 'error', '✅ ' . $done . ' জনের ' . $label . ' গ্রুপের টিক দেওয়া হলো।'
+        . ($skipped > 0 ? ' ' . $skipped . ' জন বাদ (আগেই টিক ছিল / এই ব্যাচের নন / বাতিল)।' : '')
+        . ($done === 0 && !$ids ? ' কাউকে বাছা হয়নি।' : ''));
+    header('Location: ' . $back);
     exit;
 }
 
@@ -250,7 +297,7 @@ require __DIR__ . '/includes/layout-top.php';
         যাঁদের নাম দেবেন, ধরে নেওয়া হবে <b>এঁরা গ্রুপে আছেন</b>।
     </p>
     <p class="text-gray-500 text-xs mt-2">
-        🔴 এখান থেকে <b>কোনো তথ্য বদলায় না</b> — গ্রুপের টিক, স্ট্যাটাস, টাকার খাতা কিচ্ছু ছোঁয়া হয় না;
+        🔴 মেলানো নিজে <b>কোনো তথ্য বদলায় না</b> — শুধু আপনি “✓ গ্রুপের টিক দিন” চাপলে বাছা জনদের টিক বসে; স্ট্যাটাস, টাকার খাতা কিচ্ছু ছোঁয়া হয় না;
         শুধু এই মেলানোর একটা রেকর্ড জমা থাকে (নিচে “আগে যতবার মিলিয়েছেন”)। মিল খোঁজা হয় রেজিস্ট্রেশনের
         <b>“ফেসবুক আইডি নাম”</b> ও শিক্ষার্থী/অভিভাবকের নামের সাথে। বাতিল করা রেজিস্ট্রেশন গোনা হয় না।
     </p>
@@ -409,7 +456,7 @@ $gmIds = array_values(array_unique(array_filter($gmIds)));
 if ($gmIds) {
     try {
         $in = implode(',', array_map('intval', $gmIds));   // কোড-নিয়ন্ত্রিত int, ইউজার-ইনপুট নয়
-        foreach ($db->query("SELECT id, phone, father_mobile FROM registrations WHERE id IN ($in)") as $pr) {
+        foreach ($db->query("SELECT id, phone, father_mobile, status, fb_group_added, messenger_group_added FROM registrations WHERE id IN ($in)") as $pr) {
             $gmPhones[(int) $pr['id']] = $pr;
         }
     } catch (PDOException $ex) { $gmPhones = []; }
@@ -436,6 +483,82 @@ if ($gmIds) {
             <?php endforeach; ?>
         </div>
     </div>
+<?php endif; ?>
+
+<?php
+// ── ✅ গ্রুপে আছেন অথচ টিক নেই — একসাথে টিক (২০২৬-১২-০৭)
+// 🔴 টিকের অবস্থা **এখনকার** DB থেকে ($gmPhones), স্ন্যাপশট থেকে নয় — পুরনো রানেও ঠিক দেখায়।
+// 🔴 ডিফল্টে টিক শুধু নিশ্চিত মিলে (ফেসবুক আইডি / নাম হুবহু) আর দুই গ্রুপের কোনোটাতেই টিক নেই;
+//    আংশিক/কাছাকাছি মিল তালিকায় থাকে কিন্তু টিক-ছাড়া — অ্যাডমিন দেখে বাছবেন।
+$gmCand = [];
+foreach ($showSnap['entries'] as $en) {
+    foreach ($en['matches'] as $mm) {
+        $rid = (int) $mm['id'];
+        $cur = $gmPhones[$rid] ?? null;
+        if (!$cur || isset($gmCand[$rid]) || ($cur['status'] ?? '') === 'cancelled') { continue; }
+        $mg = (int) ($cur['messenger_group_added'] ?? 0);
+        $fg = (int) ($cur['fb_group_added'] ?? 0);
+        if ($mg === 1 && $fg === 1) { continue; }
+        $sure = in_array($mm['how'], ['fb', 'name'], true);
+        $gmCand[$rid] = ['id' => $rid, 'name' => $mm['name'], 'group_name' => $en['name'], 'how' => $mm['how'],
+                         'mg' => $mg, 'fg' => $fg, 'on' => $sure && $mg === 0 && $fg === 0];
+    }
+}
+$gmRunId = (int) ($saved ?: ($viewRun['id'] ?? 0));
+$gmCanTick = admin_can('orders', 'edit') || admin_can('parcel', 'edit');
+?>
+<?php if ($gmCand && $gmCanTick): ?>
+<form method="post" action="<?= e(gm_url($sel)) ?>&amp;action=group-tick" id="gmTickForm"
+      class="bg-white rounded-2xl shadow p-4 mb-6" style="box-shadow:inset 4px 0 0 0 #16a34a">
+    <?= csrf_field() ?>
+    <input type="hidden" name="run_id" value="<?= $gmRunId ?>">
+    <input type="hidden" name="field" value="">
+    <p class="font-bold text-gray-800">✅ গ্রুপে পাওয়া গেছে, কিন্তু অর্ডারে টিক নেই (<?= count($gmCand) ?>)</p>
+    <p class="text-gray-500 text-xs mt-1">
+        যাঁদের বাছবেন তাঁদের অর্ডারে এক চাপে গ্রুপের টিক বসবে। নিশ্চিত মিলগুলো আগে থেকেই বাছা;
+        <b>অ্যাম্বার</b> (আংশিক/কাছাকাছি) মিল নিজে দেখে বাছুন। শুধু টিক দেওয়া হয়, তোলা হয় না।
+    </p>
+    <div class="mt-3 space-y-1">
+        <?php foreach ($gmCand as $c): [$lbl, $cls] = gm_how_label($c['how']); ?>
+            <label class="flex flex-wrap items-center gap-2 py-1.5 border-b last:border-0 cursor-pointer">
+                <input type="checkbox" name="ids[]" value="<?= $c['id'] ?>" class="gm-tick" style="width:18px;height:18px" <?= $c['on'] ? 'checked' : '' ?>>
+                <span class="font-semibold text-gray-800 text-sm min-w-0 break-words"><?= e($c['name']) ?></span>
+                <span class="inline-block px-2 py-0.5 rounded-lg text-xs font-semibold <?= $cls ?>"><?= e($lbl) ?></span>
+                <span class="text-xs text-gray-500 min-w-0 break-words">গ্রুপে: <?= e($c['group_name']) ?></span>
+                <?php if ($c['mg']): ?><span class="text-xs text-green-700">✓ মেসেঞ্জার আগেই</span><?php endif; ?>
+                <?php if ($c['fg']): ?><span class="text-xs text-green-700">✓ ফেসবুক আগেই</span><?php endif; ?>
+            </label>
+        <?php endforeach; ?>
+    </div>
+    <div class="mt-3 flex flex-wrap items-center gap-2">
+        <span class="text-sm text-gray-600">বাছা: <strong id="gmTickCount">0</strong></span>
+        <button type="button" data-gm-field="messenger" class="px-3 py-2 rounded-xl bg-green-600 text-white text-sm font-semibold">✓ মেসেঞ্জার গ্রুপের টিক দিন</button>
+        <button type="button" data-gm-field="fb" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold">✓ ফেসবুক গ্রুপের টিক দিন</button>
+    </div>
+</form>
+<script>
+(function () {
+    var f = document.getElementById('gmTickForm');
+    if (!f) { return; }
+    var cnt = document.getElementById('gmTickCount');
+    function n() { return f.querySelectorAll('.gm-tick:checked').length; }
+    function upd() { cnt.textContent = n(); }
+    f.addEventListener('change', upd);
+    var bs = f.querySelectorAll('[data-gm-field]');
+    for (var i = 0; i < bs.length; i++) {
+        bs[i].addEventListener('click', function () {
+            var k = n();
+            if (!k) { showConfirmModal('আগে অন্তত একজনকে বাছুন।', function () {}, 'কাউকে বাছা হয়নি'); return; }
+            var fld = this.getAttribute('data-gm-field');
+            f.querySelector('input[name=field]').value = fld;
+            var g = fld === 'fb' ? 'ফেসবুক' : 'মেসেঞ্জার';
+            showConfirmModal(k + ' জনের অর্ডারে ' + g + ' গ্রুপের টিক বসবে। আপনি যে গ্রুপের তালিকা মিলিয়েছেন সেটাই ' + g + ' গ্রুপ তো? চালিয়ে যাবেন?',
+                function () { f.submit(); }, 'একসাথে টিক?');
+        });
+    }
+    upd();
+})();
+</script>
 <?php endif; ?>
 
 <p class="text-gray-400 text-xs mb-6">
