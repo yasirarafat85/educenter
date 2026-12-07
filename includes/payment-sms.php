@@ -579,9 +579,12 @@ function psms_store(PDO $db, string $rawText, string $sender = '', ?string $sent
         //    ঐ অপেক্ষমাণ দাবিটা নিজে থেকেই মিলে যাবে — তাই তাঁকে আর কিছু করতে হয় না।
         // 🔴 নিজের try/catch-এ ও `function_exists` গার্ডে: মেলানো কখনো SMS জমা
         //    হওয়া ভাঙতে পারবে না (এটাই এই এন্ডপয়েন্টের একমাত্র কাজ)।
-        if ($hit && function_exists('pclaim_rematch')) {
+        // 🔴 ২০২৬-১২-০৭: ছাঁচে পড়া যায়নি এমন বার্তাতেও (trxid_norm খালি) সব অপেক্ষমাণ
+        //    দাবি আবার দেখা হয় — কাঁচা লেখায় TrxID খোঁজা (pclaim_find_sms ধাপ ২) তখনই চলে।
+        //    আগে শুধু $hit হলে চলত, তাই পরে আসা ছাঁচ-না-মেলা বার্তায় দাবি চিরকাল "যাচাই চলছে" থাকত।
+        if (function_exists('pclaim_rematch')) {
             try {
-                pclaim_rematch($db, (string) $hit['trxid_norm']);
+                pclaim_rematch($db, $hit ? (string) $hit['trxid_norm'] : null);
             } catch (Throwable $e) {
                 // চুপচাপ
             }

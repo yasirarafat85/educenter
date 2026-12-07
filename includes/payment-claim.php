@@ -21,7 +21,7 @@ const PCLAIM_MIN_TRX      = 6;    // TrxID-র ন্যূনতম দৈর�
 const PCLAIM_MAX_AMOUNT   = 500000; // টাইপো-গার্ড
 const PCLAIM_TRY_PER_HOUR = 10;   // এক IP থেকে ঘণ্টায় সর্বোচ্চ কয়টা দাবি
 const PCLAIM_REMATCH_MAX  = 50;   // নতুন SMS এলে কয়টা অপেক্ষমাণ দাবি মিলিয়ে দেখা হবে
-const PCLAIM_REMATCH_DAYS = 30;   // তার চেয়ে পুরনো দাবি আর মেলানো হয় না
+const PCLAIM_REMATCH_DAYS = 90;   // তার চেয়ে পুরনো দাবি আর মেলানো হয় না
 /* 🔴 কাঁচা লেখায় খোঁজার জন্য TrxID-টা অন্তত এত লম্বা হতে হবে **ও** তাতে অন্তত
  *    একটা অক্ষর থাকতে হবে — নিছক সংখ্যা (`123456`) কোনো বার্তার টাকার অঙ্ক/
  *    ব্যালান্স/তারিখের সাথে কাকতালীয়ভাবে মিলে যেতে পারত। bKash/নগদের আসল
@@ -298,6 +298,20 @@ function pclaim_find_sms(PDO $db, string $trxNorm): ?array
      *    "ছাঁচে পড়া যায়নি, কাঁচা লেখায় মিলেছে" (কলাম নয়, নিছক ইঙ্গিত)। */
     if (strlen($trxNorm) < PCLAIM_RAW_MIN_TRX || !preg_match('/[A-Z]/', $trxNorm)) {
         return null;
+    }
+    // ধাপ ২ক — পুরো টেবিলে LIKE দিয়ে (সাম্প্রতিক ২০০-র বাইরের পুরনো বার্তাও ধরা পড়ে);
+    //    TrxID শুধু A-Z0-9 তাই % / _ escape-এর প্রশ্ন নেই; তারপর হুবহু মিল আবার যাচাই।
+    try {
+        $st = $db->prepare('SELECT * FROM payment_sms WHERE raw_text LIKE :p ORDER BY id DESC LIMIT 20');
+        $st->execute(['p' => '%' . $trxNorm . '%']);
+        foreach ($st->fetchAll() as $row) {
+            if (strpos(psms_trx_norm((string) ($row['raw_text'] ?? '')), $trxNorm) !== false) {
+                $row['_raw_match'] = true;
+                return $row;
+            }
+        }
+    } catch (Throwable $e) {
+        // চুপচাপ — নিচের সাম্প্রতিক-বার্তা খোঁজা চলবে
     }
     try {
         $st = $db->prepare('SELECT * FROM payment_sms ORDER BY id DESC LIMIT ' . (int) PCLAIM_RAW_SCAN);
