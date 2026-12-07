@@ -53,6 +53,31 @@ const REG_PAY_MAX_ADD = 1000000;
 // 🔴 বন্ধনীসহ — শর্তটা ভেতরে `AND` রাখে, আর স্ট্রিংটা অন্য শর্তের সাথে জোড়া লাগে।
 const REG_DUE_WHERE = "(COALESCE(due_amount, 0) > 0.009 AND status <> 'cancelled')";
 
+/* ⏳ পুরনো পেন্ডিং, টাকা আসেনি (`?stale=1`, ২০২৬-১২-০৭, পেন্ডিং-জট কমাতে ধাপ ৩/৩)।
+ * শর্ত: পেন্ডিং · REG_STALE_DAYS দিনের বেশি পুরনো · খাতায় এক টাকাও জমা নেই · কোনো পেমেন্টের
+ * দাবিও (TrxID) নেই — অর্থাৎ অভিভাবক টাকা পাঠিয়েছেন বলে কোনো চিহ্নই নেই।
+ * 🔴 নিজে থেকে কিছু বাতিল হয় না — শুধু তালিকা; বাতিল অ্যাডমিন বাছাই করে "একসাথে বাতিল" দিয়ে।
+ * 🔴 তারিখ PHP-তে (SQL-এর NOW() নয় — MySQL-এর টাইমজোন আলাদা হতে পারে), শুধু অঙ্ক-ভরা
+ *    `Y-m-d H:i:s` বলে সরাসরি SQL-এ বসে (প্লেসহোল্ডার নেই, তাই সারাংশ-কোয়েরিতেও নিরাপদে চলে)।
+ * 🔴 টেবিল না থাকলে ঐ অংশটা চুপচাপ বাদ (মাইগ্রেশনের আগেও তালিকা ভাঙে না)। */
+const REG_STALE_DAYS = 15;
+function reg_stale_where(PDO $db): string
+{
+    static $sql = null;
+    if ($sql !== null) {
+        return $sql;
+    }
+    $cut = date('Y-m-d H:i:s', time() - REG_STALE_DAYS * 86400);
+    $parts = ["status = 'pending'", "created_at < '" . $cut . "'"];
+    if (db_has_table($db, 'registration_payments')) {
+        $parts[] = 'NOT EXISTS (SELECT 1 FROM registration_payments rpz WHERE rpz.registration_id = registrations.id AND rpz.amount_paid > 0.009)';
+    }
+    if (db_has_table($db, 'payment_claims')) {
+        $parts[] = 'NOT EXISTS (SELECT 1 FROM payment_claims pcz WHERE pcz.registration_id = registrations.id)';
+    }
+    return $sql = '(' . implode(' AND ', $parts) . ')';
+}
+
 // ফর্ম থেকে পাঠানো return_url শুধুমাত্র চেনা অ্যাডমিন পেজের মধ্যেই থাকা নিশ্চিত করা (open-redirect ঠেকাতে)
 // course-data.php ও এখান থেকে (একই action=delete/update-details ব্যবহার করে) রিটার্ন করতে পারে
 function safe_return_url(?string $url, string $fallback): string
@@ -1033,6 +1058,7 @@ $hasDueCol = db_has_column($db, 'registrations', 'due_amount');
 $filterDue = $hasDueCol && ($_GET['due'] ?? '') === '1';
 // 🔁 ডুপ্লিকেট রেজিস্ট্রেশন (২০২৬-১১-২১, আগের "ডেটা টেবিল" পাতা থেকে এখানে আনা) — একই
 //    কোর্স + ব্যাচ + শিশুর নাম + মায়ের মোবাইল। চালু থাকলে লেআউট সবসময় কোর্সের।
+$filterStale = ($_GET['stale'] ?? '') === '1';   // ⏳ পুরনো পেন্ডিং, টাকা আসেনি
 $filterDupes = ($_GET['dupes'] ?? '') === '1';
 if ($filterDupes) { $filterType = 'course'; }
 $GLOBALS['reg_dup_role'] = [];
@@ -1081,6 +1107,9 @@ if ($action === 'list') {
     }
     if ($filterDue) {
         $where[] = REG_DUE_WHERE;   // প্লেসহোল্ডার লাগে না — পুরো শর্তটা কোডে লেখা
+    }
+    if ($filterStale) {
+        $where[] = reg_stale_where($db);   // প্লেসহোল্ডার নেই — পুরো শর্ত কোডে লেখা
     }
     // 🔁 ডুপ্লিকেট শনাক্তকরণ — 🔴 কোর্স+ব্যাচ ফিল্টারে স্কোপ করা **কিন্তু সার্চ/স্ট্যাটাস বাদে**
     //    পুরো দল ধরে (নাহলে আংশিক দলে "কোনটা রাখা হবে" ভুল হতো)। নিয়ম `reg_dup_key()` /
@@ -1177,7 +1206,7 @@ if ($action === 'list') {
     //    তার নিজের সংখ্যা বদলে গেলে অ্যাডমিন বুঝতেন না আসলে কতজনের বাকি।
     $sumWhere  = array_values(array_filter(
         $where,
-        fn($w) => $w !== 'status = :status' && $w !== REG_DUE_WHERE
+        fn($w) => $w !== 'status = :status' && $w !== REG_DUE_WHERE && $w !== reg_stale_where($db)
     ));
     $sumParams = $params;
     unset($sumParams['status']);
@@ -1190,6 +1219,7 @@ if ($action === 'list') {
                 SUM(CASE WHEN " . REG_DUE_WHERE . " THEN COALESCE(due_amount, 0) ELSE 0 END) AS due_total,
                 SUM(CASE WHEN " . REG_DUE_WHERE . " THEN 1 ELSE 0 END)                       AS due_rows,
                 SUM(CASE WHEN income_approved = 1 THEN COALESCE(income_amount, 0) ELSE 0 END) AS income_total,
+                SUM(CASE WHEN " . reg_stale_where($db) . " THEN 1 ELSE 0 END) AS stale_rows,
                 COUNT(*) AS all_rows
              FROM registrations" . $sumSql
         );
@@ -1274,6 +1304,7 @@ $activeFilters = array_filter([
     'batch' => $filterBatch,
     'due' => $filterDue ? '1' : '',
     'dupes' => $filterDupes ? '1' : '',
+    'stale' => $filterStale ? '1' : '',
     'date_from' => $dateFrom,
     'date_to' => $dateTo,
 ], fn($v) => $v !== '' && $v !== null);
@@ -2152,6 +2183,23 @@ require __DIR__ . '/includes/layout-top.php';
         <?php if ($filterDue): ?><span class="text-gray-400">(সবচেয়ে বেশি বাকি আগে)</span><?php endif; ?>
     </p>
 
+    <?php
+    // ⏳ পুরনো পেন্ডিং, টাকা আসেনি — লিংক/ব্যাখ্যা (সংখ্যা সারাংশ-কোয়েরি থেকে; ০ হলে লিংক দেখায় না)
+    $staleRows = (int) ($listSummary['stale_rows'] ?? 0);
+    ?>
+    <?php if ($filterStale): ?>
+        <div class="mb-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800">
+            ⏳ <b><?= REG_STALE_DAYS ?> দিনের বেশি পুরনো পেন্ডিং অর্ডার, যাদের কোনো টাকা আসেনি</b> — খাতায় জমা নেই, পেমেন্টের দাবিও (TrxID) নেই।
+            দরকার না থাকলে নিচে বেছে <b>"✕ বাতিল করুন"</b> চাপুন (নিজে থেকে কিছু বাতিল হয় না; বাতিল পরে আবার পেন্ডিং/কনফার্ম করা যায়)।
+            <a href="<?= e(reg_url(['stale' => null, 'page' => null])) ?>" class="font-semibold text-indigo-600 whitespace-nowrap">← সবাইকে দেখুন</a>
+        </div>
+    <?php elseif ($staleRows > 0): ?>
+        <a href="<?= e(reg_url(['stale' => '1', 'status' => null, 'page' => null])) ?>"
+           class="mb-3 flex flex-wrap items-center gap-2 p-3 rounded-xl bg-white shadow text-sm text-amber-800">
+            ⏳ <span><b><?= $staleRows ?></b> টি পেন্ডিং অর্ডার <?= REG_STALE_DAYS ?> দিনের বেশি পুরনো, কোনো টাকা আসেনি</span>
+            <span class="font-semibold text-indigo-600">দেখুন →</span>
+        </a>
+    <?php endif; ?>
     <?php
     // ☑️ একসাথে কনফার্ম/বাতিল (২০২৬-১২-০৭) — এই পাতায় পেন্ডিং সারি থাকলে ও যিনি পারেন তবেই
     $bulkPending = 0;
