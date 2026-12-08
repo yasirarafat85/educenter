@@ -1372,3 +1372,7 @@ a.pg-link:hover { background: rgb(var(--c-tint)); transform: translateY(-1px); }
 .fbf-btn svg{width:16px;height:16px}
 .fbf-card:hover .fbf-btn{background:#166fe0}
 @media (max-width:360px){.fbf-card{flex-wrap:wrap}.fbf-btn{flex:1 1 100%;justify-content:center}}
+.hb-fbwrap{margin-top:14px;text-align:center}
+.hb-fb{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 18px;border-radius:9999px;background:#1877F2;color:#fff;font-weight:800;font-size:15px;text-decoration:none;border:2px solid rgba(255,255,255,.7);box-shadow:0 6px 14px rgba(0,0,0,.14)}
+.hb-fb svg{width:20px;height:20px}
+.hb-fb:hover{background:#166fe0}

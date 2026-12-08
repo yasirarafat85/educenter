@@ -80,7 +80,7 @@ require __DIR__ . '/includes/site-header.php';
                 <i data-lucide="graduation-cap" class="w-4 h-4"></i> বিশ্বস্ত শিক্ষা প্ল্যাটফর্ম
             </span>
             <h1 class="text-4xl sm:text-6xl font-black mb-6 hero-text leading-tight">শিক্ষার নতুন দিগন্ত</h1>
-            <p class="text-lg sm:text-2xl mb-10 max-w-3xl mx-auto font-light leading-relaxed opacity-95">আমাদের সাথে যুক্ত হয়ে পেয়ে যান উন্নতমানের শিক্ষা এবং দক্ষতা উন্নয়নের সুযোগ</p>
+            <p class="text-lg sm:text-2xl mb-6 max-w-3xl mx-auto font-light leading-relaxed opacity-95">আমাদের সাথে যুক্ত হয়ে পেয়ে যান উন্নতমানের শিক্ষা এবং দক্ষতা উন্নয়নের সুযোগ</p>
             <?php // 🧭 হিরোর চারটা বোতাম (২০২৬-১১-২০) — কোর্স পাতার .cix বোতামের ধাঁচে, একটু চিকন; স্টাইল .hb-* (style.css)। ?>
             <?php $loggedIn = !empty($_SESSION['user_id']); ?>
             <div class="hb-grid">
@@ -93,6 +93,7 @@ require __DIR__ . '/includes/site-header.php';
                 <?php endif; ?>
                 <a href="<?= $loggedIn ? 'account' : 'account-login' ?>" class="hb-btn hb-login"><i data-lucide="<?= $loggedIn ? 'layout-dashboard' : 'log-in' ?>" class="w-5 h-5"></i><span><?= $loggedIn ? 'আপনার ড্যাশবোর্ড' : 'অভিভাবক লগইন' ?></span></a>
             </div>
+            <?= fb_follow_hero_html() ?>
         </div>
     </section>
 

@@ -1319,7 +1319,7 @@ PHP-র **নিজের** ভেতরের দুটো বাগ, CVSS **9.
 
 ## 👍 ফেসবুক পেইজ ফলো বক্স (২০২৬-১২-০৭; ২০২৬-১২-০৮ থেকে iframe ছাড়া)
 
-`fb_follow_box_html()` (includes/functions.php) — register-thanks.php (`.ars`-এর পরে, 🔴 `#confirmation-card`-এর বাইরে) ও account.php-এর শেষে। নিজের কার্ড `.fbf-card`: লোগো (`logo_path`, ভাঙলে লুকায়) + সাইটের নাম + "ফলো করুন" বোতাম, পুরো কার্ড পেইজের লিংক। 🔴 ফেসবুকের `plugins/page.php` iframe **আর ব্যবহার করবেন না** — লাইভে ফোনে ফাঁকা সাদা জায়গা দেখাত। সুইচ `fb_follow_on` (শুধু '0' = বন্ধ), লেখা `fb_follow_text`, পেজ `facebook_page_url` → `social_facebook`। মেসেঞ্জারের "Follow … ?" কার্ড মেটা নিজে দেখায় — আমাদের নিয়ন্ত্রণে নেই।
+`fb_follow_box_html()` (includes/functions.php) — register-thanks.php (`.ars`-এর পরে, 🔴 `#confirmation-card`-এর বাইরে) ও account.php-এর শেষে। নিজের কার্ড `.fbf-card`: লোগো (`logo_path`, ভাঙলে লুকায়) + সাইটের নাম + "ফলো করুন" বোতাম, পুরো কার্ড পেইজের লিংক। 🔴 ফেসবুকের `plugins/page.php` iframe **আর ব্যবহার করবেন না** — লাইভে ফোনে ফাঁকা সাদা জায়গা দেখাত। সুইচ `fb_follow_on` (শুধু '0' = বন্ধ), লেখা `fb_follow_text`, পেজ `facebook_page_url` → `social_facebook`। হোমপেজ হিরোর চার বোতামের নিচে ছোট বোতাম `fb_follow_hero_html()` (`.hb-fb`, ২০২৬-১২-০৮) — একই সুইচ ও পেজ। মেসেঞ্জারের "Follow … ?" কার্ড মেটা নিজে দেখায় — আমাদের নিয়ন্ত্রণে নেই।
 
 ## 📣 WhatsApp-এ খবর পাঠানো (`admin/wa-send.php` + `admin/includes/broadcast.php`, ২০২৬-১২-০৭)
 
