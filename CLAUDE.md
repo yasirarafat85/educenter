@@ -1317,9 +1317,9 @@ PHP-র **নিজের** ভেতরের দুটো বাগ, CVSS **9.
 - **📅 সাপ্তাহিক সারসংক্ষেপ (ঘ-১৪)** meta-knowledge.php `tab=week` (`?days=7|30`) — `mgr_week_window($db,$since,$until)` (প্রতি অংশ নিজের try-তে, না থাকলে null → "—"; রেজিস্ট্রেশন শুধু `type=course`; "ফেসবুক থেকে" = ref_source msg/cmt/ai/msg-age/fbpost/fb-*) · `mgr_week_summary()` (চলতি বনাম আগের সমান জানালা + `meta_open_counts()` + `mai_report()`-এর শীর্ষ ৫ unknown + `mgr_ref_report()`) · `mgr_week_text()` (কপি/wa.me শেয়ার, 🔴 নাম/ফোন নয়)। 🔴 নিছক পড়া, কোনো POST/লেখা নয়। নতুন ref চিহ্ন যোগ করলে "ফেসবুক থেকে"-র তালিকাতেও ভাবুন।
 - **✍️ পোস্টের খসড়া** meta-knowledge.php `tab=post`, `action=post-draft` (edit cap) → `mgr_post_drafts()` → নতুন শেয়ার্ড **`mai_simple_call()`** (meta-ai.php — নিজের system লেখা নিয়ে এক ডাক, খরচ/লগ meta_ai_log-এ, এজেন্টও এটাই ডাকে) · `mgr_post_input()` (🔴 শুধু পাবলিক তথ্য: কোর্স, `course_hide_terms` মেনে দাম, ফিচার, নাম ছাড়া রিভিউ) · `mgr_post_split()` (`===১===` চিহ্নে)। ফলাফল `$_SESSION['mk_post']`-এ, কপি-বোতাম। কিছুই ফেসবুকে পোস্ট হয় না।
 
-## 👍 ফেসবুক পেইজ ফলো বক্স (২০২৬-১২-০৭)
+## 👍 ফেসবুক পেইজ ফলো বক্স (২০২৬-১২-০৭; ২০২৬-১২-০৮ থেকে iframe ছাড়া)
 
-`fb_follow_box_html()` + `fb_follow_script()` (includes/functions.php) — register-thanks.php (`.ars`-এর পরে, 🔴 `#confirmation-card`-এর বাইরে) ও account.php-এর শেষে। ফেসবুকের `plugins/page.php` iframe JS বসায় বক্সের চওড়া মেপে (180–500, ১৮০-এর কম হলে শুধু বোতাম); 🔴 `.fbf-plug`-এ `display:none`/`:empty` লুকানো দেবেন না — চওড়া ০ হয়ে iframe বসে না (এই কাজেই ধরা)। সুইচ `fb_follow_on` (শুধু '0' = বন্ধ), লেখা `fb_follow_text`, পেজ `facebook_page_url` → `social_facebook`। মেসেঞ্জারের "Follow … ?" কার্ড মেটা নিজে দেখায় — আমাদের নিয়ন্ত্রণে নেই।
+`fb_follow_box_html()` (includes/functions.php) — register-thanks.php (`.ars`-এর পরে, 🔴 `#confirmation-card`-এর বাইরে) ও account.php-এর শেষে। নিজের কার্ড `.fbf-card`: লোগো (`logo_path`, ভাঙলে লুকায়) + সাইটের নাম + "ফলো করুন" বোতাম, পুরো কার্ড পেইজের লিংক। 🔴 ফেসবুকের `plugins/page.php` iframe **আর ব্যবহার করবেন না** — লাইভে ফোনে ফাঁকা সাদা জায়গা দেখাত। সুইচ `fb_follow_on` (শুধু '0' = বন্ধ), লেখা `fb_follow_text`, পেজ `facebook_page_url` → `social_facebook`। মেসেঞ্জারের "Follow … ?" কার্ড মেটা নিজে দেখায় — আমাদের নিয়ন্ত্রণে নেই।
 
 ## 📣 WhatsApp-এ খবর পাঠানো (`admin/wa-send.php` + `admin/includes/broadcast.php`, ২০২৬-১২-০৭)
 

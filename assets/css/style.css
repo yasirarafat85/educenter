@@ -1363,7 +1363,12 @@ a.pg-link:hover { background: rgb(var(--c-tint)); transform: translateY(-1px); }
 .fbf{margin-top:20px;padding:16px;border-radius:16px;background:#fff;border:1px solid #dbe4f3;text-align:center}
 .fbf-h{margin:0 0 4px;font-size:15px;font-weight:800;color:#1e3a8a}
 .fbf-t{margin:0 0 12px;font-size:13px;color:#4b5563;line-height:1.6}
-.fbf-plug{display:flex;justify-content:center;min-width:0;overflow:hidden}
-.fbf-btn{margin-top:10px;display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:12px;background:#1877F2;color:#fff;font-weight:700;font-size:14px;text-decoration:none}
-.fbf-btn svg{width:18px;height:18px}
-.fbf-btn:hover{background:#166fe0}
+.fbf-card{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;border:1px solid #dbe4f3;background:#f5f8ff;text-decoration:none;color:inherit;text-align:left;min-width:0}
+.fbf-logo{width:46px;height:46px;flex:0 0 46px;border-radius:50%;object-fit:cover;background:#fff;border:1px solid #dbe4f3}
+.fbf-logo-ic{display:flex;align-items:center;justify-content:center;color:#1877F2}.fbf-logo-ic svg{width:28px;height:28px}
+.fbf-name{flex:1 1 auto;min-width:0;font-weight:800;font-size:15px;color:#111827;line-height:1.35;overflow-wrap:anywhere}
+.fbf-name small{display:block;font-weight:600;font-size:12px;color:#6b7280}
+.fbf-btn{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:10px;background:#1877F2;color:#fff;font-weight:700;font-size:14px;white-space:nowrap}
+.fbf-btn svg{width:16px;height:16px}
+.fbf-card:hover .fbf-btn{background:#166fe0}
+@media (max-width:360px){.fbf-card{flex-wrap:wrap}.fbf-btn{flex:1 1 100%;justify-content:center}}

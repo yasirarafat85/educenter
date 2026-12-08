@@ -169,4 +169,4 @@ $_SESSION['registration_success'] = [
     'item_title' => $course['title'],
     'type' => 'course',
 ];
-redirect('register-thanks.php');
+redirect('register-thanks');

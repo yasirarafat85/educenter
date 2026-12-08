@@ -114,4 +114,4 @@ $_SESSION['order_success'] = [
         return ['title' => $l['title'], 'qty' => $l['qty'], 'line' => $l['line'], 'type' => $l['type'], 'id' => $l['id']];
     }, $lines),
 ];
-redirect('order-thanks.php');
+redirect('order-thanks');

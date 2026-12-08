@@ -96,4 +96,4 @@ $_SESSION['registration_success'] = [
     'item_title' => $orderItem['title'],
     'type' => $type,
 ];
-redirect('register-thanks.php');
+redirect('register-thanks');

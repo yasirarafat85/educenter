@@ -1999,11 +1999,10 @@ function messenger_auto_url(): string
 }
 
 /**
- * 👍 "পেইজটি ফলো করুন" বক্স (২০২৬-১২-০৭) — ফেসবুকের নিজের Page Plugin (`plugins/page.php`,
- * কোনো চাবি লাগে না) + নিচে সাধারণ লিংক-বোতাম (ব্রাউজার iframe আটকালেও কাজ করে)।
- * বসে রেজিস্ট্রেশনের পরের পাতায় ও অভিভাবকের অ্যাকাউন্ট পাতায়।
- * 🔴 iframe-এর src আগে থেকে বসে না — `fb_follow_script()` বক্সের চওড়া মেপে (180–500px,
- *    ফেসবুকের সীমা) বসায়, তাই ৩২০px ফোনেও উপচে পড়ে না। সুইচ `fb_follow_on` (শুধু '0' = বন্ধ)।
+ * 👍 "পেইজটি ফলো করুন" বক্স (২০২৬-১২-০৭; ২০২৬-১২-০৮ থেকে ফেসবুকের iframe ছাড়া) —
+ * লোগো + সাইটের নাম + "ফলো করুন" বোতাম, পুরো কার্ড এক ট্যাপে ফেসবুক পেইজ খোলে
+ * (মোবাইলে ফেসবুক অ্যাপে)। বসে রেজিস্ট্রেশনের পরের পাতায় ও অভিভাবকের অ্যাকাউন্ট পাতায়।
+ * সুইচ `fb_follow_on` (শুধু '0' = বন্ধ)।
  */
 function fb_follow_page_url(): string
 {
@@ -2026,45 +2025,20 @@ function fb_follow_box_html(): string
         return '';
     }
     $text = get_setting('fb_follow_text') ?: 'নতুন কোর্স, ক্লাসের খবর ও নোটিশ সবার আগে পেতে আমাদের ফেসবুক পেইজটি ফলো করে রাখুন।';
-    $GLOBALS['edu_has_fb_follow'] = true;
+    $site = (string) (get_setting('site_name') ?: 'আমাদের পেইজ');
+    $logo = (string) get_setting('logo_path');
+    $ic = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z"/></svg>';
+    // 🔴 ফেসবুকের page-plugin iframe ইচ্ছাকৃতভাবে নেই (২০২৬-১২-০৮) — অনেক ফোনে ফাঁকা সাদা
+    //    জায়গা দেখাত (ফেসবুক কনটেন্ট দেয়নি)। নিজের কার্ড: লোগো + নাম + এক ট্যাপে পেইজ।
     return '<div class="fbf no-print">'
         . '<p class="fbf-h">👍 আমাদের ফেসবুক পেইজ ফলো করুন</p>'
         . '<p class="fbf-t">' . e($text) . '</p>'
-        . '<div class="fbf-plug" data-fbf-href="' . e($url) . '"></div>'
-        . '<a class="fbf-btn" href="' . e($url) . '" target="_blank" rel="noopener noreferrer">'
-        . '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z"/></svg>'
-        . 'ফেসবুকে পেইজটি খুলুন</a>'
+        . '<a class="fbf-card" href="' . e($url) . '" target="_blank" rel="noopener noreferrer">'
+        . ($logo !== '' ? '<img class="fbf-logo" src="' . e($logo) . '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">' : '<span class="fbf-logo fbf-logo-ic">' . $ic . '</span>')
+        . '<span class="fbf-name">' . e($site) . '<small>Facebook Page</small></span>'
+        . '<span class="fbf-btn">' . $ic . 'ফলো করুন</span>'
+        . '</a>'
         . '</div>';
-}
-
-function fb_follow_script(): string
-{
-    if (empty($GLOBALS['edu_has_fb_follow'])) {
-        return '';
-    }
-    static $done = false;
-    if ($done) {
-        return '';
-    }
-    $done = true;
-    return <<<'JS'
-<script>
-(function () {
-    document.querySelectorAll('[data-fbf-href]').forEach(function (box) {
-        var w = Math.round(box.clientWidth);
-        if (w < 180) return;            // খুব সরু — iframe নয়, নিচের বোতামই থাকবে
-        if (w > 500) w = 500;
-        var f = document.createElement('iframe');
-        f.src = 'https://www.facebook.com/plugins/page.php?href=' + encodeURIComponent(box.getAttribute('data-fbf-href'))
-              + '&tabs=&width=' + w + '&height=130&small_header=true&adapt_container_width=true&hide_cover=false&show_facepile=true';
-        f.width = w; f.height = 130; f.loading = 'lazy';
-        f.title = 'Facebook'; f.setAttribute('scrolling', 'no'); f.setAttribute('frameborder', '0');
-        f.style.border = 'none'; f.style.overflow = 'hidden'; f.style.maxWidth = '100%';
-        box.appendChild(f);
-    });
-})();
-</script>
-JS;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

@@ -440,5 +440,4 @@ require __DIR__ . '/includes/site-header.php';
     <?php endif; ?>
     <?= fb_follow_box_html() ?>
 </div>
-<?= fb_follow_script() ?>
 <?php require __DIR__ . '/includes/site-footer.php'; ?>
