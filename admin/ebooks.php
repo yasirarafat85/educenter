@@ -23,6 +23,12 @@ $canSend   = $isSuper || admin_can('orders', 'edit');
 $canBooks  = $isSuper || admin_can('content:products', 'edit');
 $back      = 'ebooks.php';
 
+// 🔴 ফাইল post_max_size-এর চেয়ে বড় হলে PHP পুরো $_POST/$_FILES ফাঁকা করে দেয় —
+//    তখন টোকেনও হারায়, তাই আগেই আলাদা করে বলা হয় (নাহলে "টোকেন মিলছে না" দেখাত)।
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$_POST && !$_FILES && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+    set_flash('error', 'ফাইলটা সার্ভারের সীমার (' . ini_get('post_max_size') . ') চেয়ে বড়। নিচের "📁 File Manager দিয়ে" পথটা ব্যবহার করুন।');
+    redirect($back . '#ebk-books');
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_verify()) {
         set_flash('error', 'ফর্ম টোকেন মিলছে না — আবার চেষ্টা করুন।');
@@ -94,7 +100,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $up    = $_FILES['pdf'] ?? null;
         if ($up && (int) ($up['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
             if ((int) $up['error'] !== UPLOAD_ERR_OK) {
-                set_flash('error', 'ফাইল আপলোড হয়নি (সার্ভারের সীমা হতে পারে — ' . ini_get('upload_max_filesize') . ')।');
+                $ec = (int) $up['error'];
+                set_flash('error', in_array($ec, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+                    ? 'ফাইলটা সার্ভারের আপলোড-সীমার (' . ini_get('upload_max_filesize') . ') চেয়ে বড়। নিচের "📁 File Manager দিয়ে" পথে PDF বসান।'
+                    : 'ফাইল আপলোড হয়নি (কোড ' . $ec . ') — আবার চেষ্টা করুন।');
                 redirect($back . '#ebk-books');
             }
             if ((int) $up['size'] > EBOOK_MAX_BYTES) {
@@ -113,10 +122,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 set_flash('error', 'ফাইল সংরক্ষণ করা যায়নি (uploads/ebooks ফোল্ডারের অনুমতি দেখুন)।');
                 redirect($back . '#ebk-books');
             }
-            $old = ebook_file_abs($file);
             $file = 'uploads/ebooks/' . $name;
-            if ($old !== '') { @unlink($old); }
             $msg[] = 'নতুন PDF বসানো হয়েছে';
+        } elseif (($pick = (string) ($_POST['existing'] ?? '')) !== '') {
+            // 📁 File Manager দিয়ে uploads/ebooks-এ রাখা PDF — নাম কড়া যাচাই, তারপর ভেতরে আছে কিনা ও সত্যিই PDF কিনা
+            if (!preg_match('/^[A-Za-z0-9._-]{1,150}\.pdf$/i', $pick) || ebook_file_abs('uploads/ebooks/' . $pick) === ''
+                || (string) @file_get_contents(ebook_file_abs('uploads/ebooks/' . $pick), false, null, 0, 5) !== '%PDF-') {
+                set_flash('error', 'বেছে নেওয়া ফাইলটা পাওয়া যায়নি বা PDF নয়।');
+                redirect($back . '#ebk-books');
+            }
+            $file = 'uploads/ebooks/' . $pick;
+            $msg[] = 'PDF বসানো হয়েছে (' . $pick . ')';
+        }
+        // পুরনো ফাইল মোছা — শুধু যদি বদলেছে আর অন্য কোনো প্রোডাক্ট সেটা ব্যবহার না করে
+        $prevFile = (string) ($prod['ebook_file'] ?? '');
+        if ($prevFile !== '' && $prevFile !== $file && ($prevAbs = ebook_file_abs($prevFile)) !== '') {
+            $ck = $db->prepare('SELECT COUNT(*) FROM products WHERE ebook_file = :f AND id <> :id');
+            $ck->execute(['f' => $prevFile, 'id' => $pid]);
+            if ((int) $ck->fetchColumn() === 0) { @unlink($prevAbs); }
         }
         if ($isDig && ebook_file_abs($file) === '') {
             $msg[] = '⚠️ PDF এখনো নেই — না দিলে বই পাঠানো যাবে না';
@@ -184,8 +207,14 @@ $rows     = [];
 $filter   = (string) ($_GET['f'] ?? 'all');
 if (!in_array($filter, ['all', 'todo', 'noemail', 'err'], true)) { $filter = 'all'; }
 $q        = trim((string) ($_GET['q'] ?? ''));
+$pdfFiles = [];
 if ($ready) {
     try {
+        $pdfFiles = [];
+        foreach ((array) @scandir(ebook_upload_dir()) as $fn) {
+            if (is_string($fn) && preg_match('/^[A-Za-z0-9._-]{1,150}\.pdf$/i', $fn)) { $pdfFiles[] = $fn; }
+        }
+        sort($pdfFiles);
         $books = $db->query('SELECT id, title, price, is_active, is_digital, ebook_file FROM products ORDER BY is_digital DESC, sort_order, id')->fetchAll();
     } catch (Throwable $e) { $books = []; }
     try {
@@ -334,6 +363,15 @@ require __DIR__ . '/includes/layout-top.php';
     <div class="ebk-card" id="ebk-books">
         <p class="ebk-h">📚 কোন প্রোডাক্ট PDF বই</p>
         <p class="ebk-sub">"ডিজিটাল বই" চালু করে PDF দিন। প্রোডাক্টের নাম/দাম/ছবি আগের মতোই "প্রোডাক্ট" পাতা থেকে বদলাবেন। PDF সর্বোচ্চ ৫০ MB (সার্ভারের সীমা এখন <?= e((string) ini_get('upload_max_filesize')) ?>)। PDF সরাসরি লিংকে খোলা যায় না — শুধু ক্রেতার লিংক দিয়ে।</p>
+        <details class="text-sm mb-3" style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:8px 12px">
+            <summary class="font-semibold cursor-pointer">📁 বড় PDF (সীমার বেশি)? File Manager দিয়ে বসান</summary>
+            <ol class="mt-2 space-y-1" style="padding-inline-start:18px;list-style:decimal">
+                <li>cPanel → <b>File Manager</b> → <b>public_html/uploads/ebooks</b> ফোল্ডার খুলুন।</li>
+                <li>উপরে <b>Upload</b> চেপে PDF তুলুন (নামে শুধু ইংরেজি অক্ষর/সংখ্যা/<code>-</code>/<code>_</code>, যেমন <code>my-book.pdf</code>)।</li>
+                <li>এই পাতা রিফ্রেশ করুন → বইয়ের সারিতে "📁 File Manager-এ রাখা PDF" থেকে নামটা বেছে <b>সংরক্ষণ</b> চাপুন।</li>
+            </ol>
+            <p class="mt-2 text-gray-600">ফোল্ডারটা বাইরে থেকে খোলা যায় না, তাই ফাইল সুরক্ষিত থাকে।</p>
+        </details>
         <?php if (!$books): ?><p class="text-sm text-gray-500">কোনো প্রোডাক্ট নেই — আগে "প্রোডাক্ট" পাতায় যোগ করুন।</p><?php endif; ?>
         <?php foreach ($books as $b): $has = ebook_file_abs((string) $b['ebook_file']) !== ''; ?>
             <form method="post" enctype="multipart/form-data" class="ebk-book">
@@ -344,7 +382,13 @@ require __DIR__ . '/includes/layout-top.php';
                     <?php if ($b['is_digital']): ?><span class="ebk-chip <?= $has ? 'ebk-ok' : 'ebk-no' ?>"><?= $has ? '📄 PDF আছে' : 'PDF নেই' ?></span><?php endif; ?></span>
                 <label class="text-sm font-semibold flex items-center gap-1"><input type="checkbox" name="is_digital" value="1" <?= $b['is_digital'] ? 'checked' : '' ?> <?= $canBooks ? '' : 'disabled' ?>> ডিজিটাল বই</label>
                 <?php if ($canBooks): ?>
-                    <input type="file" name="pdf" accept="application/pdf,.pdf">
+                    <input type="file" name="pdf" accept="application/pdf,.pdf" style="max-width:100%">
+                    <?php if ($pdfFiles): ?>
+                        <select name="existing" class="ebk-in" style="max-width:100%;width:auto">
+                            <option value="">📁 অথবা File Manager-এ রাখা PDF বেছে নিন</option>
+                            <?php foreach ($pdfFiles as $pf): ?><option value="<?= e($pf) ?>" <?= $b['ebook_file'] === 'uploads/ebooks/' . $pf ? 'selected' : '' ?>><?= e($pf) ?></option><?php endforeach; ?>
+                        </select>
+                    <?php endif; ?>
                     <button class="ebk-btn ebk-b3" type="submit">সংরক্ষণ</button>
                 <?php endif; ?>
             </form>
