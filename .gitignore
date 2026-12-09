@@ -18,6 +18,7 @@ uploads/**/*.jpeg
 uploads/**/*.png
 uploads/**/*.gif
 uploads/**/*.webp
+uploads/**/*.pdf
 
 # ব্যাকআপ ও প্যাকেজ ফাইল
 *.zip

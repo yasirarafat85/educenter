@@ -7,6 +7,12 @@ if (!$lines) {
     redirect('cart.php');   // খালি কার্টে চেকআউটের কিছু নেই
 }
 $total = cart_total($lines);
+// 📚 ডিজিটাল বই (২০২৬-১২-০৯) — ইমেইল বাধ্যতামূলক; সব ডিজিটাল হলে ঠিকানা লাগে না
+$anyDigital = false;
+$allDigital = true;
+foreach ($lines as $l) {
+    if (!empty($l['digital'])) { $anyDigital = true; } else { $allDigital = false; }
+}
 
 $old = $_SESSION['checkout_form_old'] ?? [];
 unset($_SESSION['checkout_form_old']);
@@ -38,7 +44,7 @@ require __DIR__ . '/includes/site-header.php';
         <div class="divide-y divide-gray-100">
             <?php foreach ($lines as $l): ?>
                 <div class="flex items-center justify-between gap-3 py-2">
-                    <span class="min-w-0 text-gray-700 text-sm break-words"><?= e($l['title']) ?> <span class="text-gray-400">× <?= (int) $l['qty'] ?></span></span>
+                    <span class="min-w-0 text-gray-700 text-sm break-words"><?= e($l['title']) ?> <span class="text-gray-400">× <?= (int) $l['qty'] ?></span><?php if (!empty($l['digital'])): ?> <span class="text-xs font-bold" style="color:#1d4ed8;">📄 PDF</span><?php endif; ?></span>
                     <span class="flex-shrink-0 font-bold text-gray-800">৳<?= number_format($l['line']) ?></span>
                 </div>
             <?php endforeach; ?>
@@ -47,7 +53,12 @@ require __DIR__ . '/includes/site-header.php';
             <span class="font-bold text-gray-900">সর্বমোট</span>
             <span class="text-xl font-black" style="color:rgb(var(--c-primary));">৳<?= number_format($total) ?></span>
         </div>
+        <?php if (!$allDigital): ?>
         <p class="text-xs text-gray-500 mt-2">* ডেলিভারি চার্জ আলাদা — অর্ডারের পর জানানো হবে।</p>
+        <?php endif; ?>
+        <?php if ($anyDigital): ?>
+        <p class="text-xs mt-2 font-semibold" style="color:#1d4ed8;">📄 PDF বই: পেমেন্ট যাচাই হলেই ডাউনলোড লিংক আপনার ইমেইলে চলে যাবে — কিছু পাঠাতে হবে না।</p>
+        <?php endif; ?>
     </div>
 
     <div class="colorful-card rounded-2xl shadow-lg p-6 sm:p-8">
@@ -56,7 +67,7 @@ require __DIR__ . '/includes/site-header.php';
             <?= spam_protection_fields() ?>
 
             <div>
-                <label class="block text-sm font-semibold text-gray-700 mb-1">মোবাইল নম্বর *</label>
+                <label class="block text-sm font-semibold text-gray-700 mb-1"><?= $anyDigital ? 'মোবাইল (WhatsApp) নম্বর *' : 'মোবাইল নম্বর *' ?></label>
                 <input type="tel" inputmode="numeric" autocomplete="tel" id="phone" name="phone" required placeholder="01XXXXXXXXX" class="form-input" value="<?= e($old['phone'] ?? '') ?>">
                 <p class="text-xs text-gray-400 mt-1">আগে অর্ডার করে থাকলে নম্বর দিলে বাকি তথ্য স্বয়ংক্রিয়ভাবে চলে আসবে</p>
             </div>
@@ -67,14 +78,17 @@ require __DIR__ . '/includes/site-header.php';
             </div>
 
             <div>
-                <label class="block text-sm font-semibold text-gray-700 mb-1">ইমেইল (ঐচ্ছিক)</label>
-                <input type="email" autocomplete="email" id="email" name="email" class="form-input" value="<?= e($old['email'] ?? '') ?>">
+                <label class="block text-sm font-semibold text-gray-700 mb-1"><?= $anyDigital ? 'ইমেইল * (PDF বই এখানে যাবে)' : 'ইমেইল (ঐচ্ছিক)' ?></label>
+                <input type="email" autocomplete="email" id="email" name="email" class="form-input" <?= $anyDigital ? 'required' : '' ?> value="<?= e($old['email'] ?? '') ?>">
+                <?php if ($anyDigital): ?><p class="text-xs text-gray-400 mt-1">বানান ঠিক আছে কিনা দেখে নিন — ভুল হলে বই পৌঁছাবে না</p><?php endif; ?>
             </div>
 
+            <?php if (!$allDigital): ?>
             <div>
                 <label class="block text-sm font-semibold text-gray-700 mb-1">সম্পূর্ণ ঠিকানা (থানা ও জেলাসহ) *</label>
                 <textarea autocomplete="street-address" id="address" name="address" required rows="2" class="form-input"><?= e($old['address'] ?? '') ?></textarea>
             </div>
+            <?php endif; ?>
 
             <div>
                 <label class="block text-sm font-semibold text-gray-700 mb-1">অতিরিক্ত মন্তব্য (ঐচ্ছিক)</label>

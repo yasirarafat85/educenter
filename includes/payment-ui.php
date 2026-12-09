@@ -216,6 +216,21 @@ function pay_scripts_html(): string
         if (gb.children.length) { box.appendChild(g); }
       }
     };
+    // 📚 ডিজিটাল বইয়ের ডাউনলোড বোতাম — 🔴 শুধু নিজের সাইটের আপেক্ষিক `ebook?` লিংক
+    var books = function (list) {
+      if (!list || !list.length || document.querySelector('.ebk-box')) { return; }
+      var g = document.createElement('div'); g.className = 'pay-grp ebk-box';
+      var gt = document.createElement('p'); gt.className = 'pay-grp-t'; gt.textContent = '📚 আপনার বই তৈরি — নিচে চাপলেই PDF নামবে'; g.appendChild(gt);
+      var gb = document.createElement('div'); gb.className = 'pay-grp-b';
+      list.forEach(function (b) {
+        if (!b || !/^ebook\?d=\d+&k=[0-9a-f]+$/.test(b.url || '')) { return; }
+        var a = document.createElement('a'); a.className = 'pay-grp-a pay-grp-fb';
+        a.href = b.url; a.textContent = '📥 ' + (b.title || ''); gb.appendChild(a);
+      });
+      g.appendChild(gb);
+      var gn = document.createElement('p'); gn.className = 'pay-grp-n'; gn.textContent = 'লিংকটা ইমেইলেও পাঠানো হয়েছে।'; g.appendChild(gn);
+      if (gb.children.length) { box.appendChild(g); }
+    };
     // ⚠️ সময় শেষ — কী কী কারণে হতে পারে সেটা বলা হয়
     // 🔴 কোন কারণটা আসল সেটা **কখনো** বলা হয় না: তাহলে "এই TrxID আমাদের
     //    কাছে আছে কিনা" বাইরে থেকে জানা যেত (TrxID-অনুসন্ধানের দরজা)।
@@ -240,7 +255,7 @@ function pay_scripts_html(): string
       fetch('pay-status.php?c=' + encodeURIComponent(id) + '&k=' + encodeURIComponent(key), { cache: 'no-store' })
         .then(function (r) { return r.json(); })
         .then(function (j) {
-          if (j && j.ok && (j.state === 'verified' || j.state === 'posted')) { ok(j.groups || []); }
+          if (j && j.ok && (j.state === 'verified' || j.state === 'posted')) { ok(j.groups || []); books(j.books || []); }
           else { setTimeout(tick, 4000); }
         })
         .catch(function () { setTimeout(tick, 4000); });

@@ -31,4 +31,17 @@ if ($state === 'verified') {
         pclaim_group_mark($db, (int) $reg['id'], 'page');
     }
 }
+/* 📚 যাচাই হলে ডিজিটাল বইয়ের লিংক (২০২৬-১২-০৯) — 🔴 শুধু এই দাবির অর্ডারের (গ্রুপের) */
+if ($state === 'verified') {
+    try {
+        require_once __DIR__ . '/includes/ebook.php';
+        $breg = $reg ?? pclaim_claim_reg($db, $id);
+        $books = $breg ? ebook_public_links($db, $breg) : [];
+        if ($books) {
+            $out['books'] = array_values(array_filter($books, static function ($b) { return !$b['expired'] && $b['left'] > 0; }));
+        }
+    } catch (Throwable $e) {
+        // বইয়ের লিংক না এলেও অবস্থা ঠিকই যায়
+    }
+}
 echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

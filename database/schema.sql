@@ -251,6 +251,9 @@ CREATE TABLE products (
     description TEXT,
     -- 📝 কার্ডে নামের নিচে দেখানোর নিজের লেখা (খালি হলে description থেকে অটো নেওয়া হয়)
     card_excerpt VARCHAR(300) NOT NULL DEFAULT '',
+    -- 📚 ডিজিটাল PDF বই (২০২৬-১২-০৯) — PDF থাকে uploads/ebooks/ (deny-all)
+    is_digital TINYINT(1) NOT NULL DEFAULT 0,
+    ebook_file VARCHAR(500) NULL DEFAULT NULL,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     sort_order INT NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -1256,4 +1259,24 @@ CREATE TABLE IF NOT EXISTS ref_visits (
     created_at DATETIME    NOT NULL,
     KEY idx_ref_visits (ref, created_at),
     KEY idx_ref_visits_time (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 📚 ডিজিটাল বইয়ের ডেলিভারি (২০২৬-১২-০৯) — অর্ডার-প্রতি একটা ডাউনলোড লিংক
+CREATE TABLE ebook_deliveries (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    registration_id INT UNSIGNED NOT NULL,
+    product_id INT UNSIGNED NULL DEFAULT NULL,
+    nonce VARCHAR(32) NOT NULL,
+    email VARCHAR(255) NULL DEFAULT NULL,
+    downloads INT UNSIGNED NOT NULL DEFAULT 0,
+    max_downloads INT UNSIGNED NOT NULL DEFAULT 5,
+    expires_at DATETIME NULL DEFAULT NULL,
+    email_sent_at DATETIME NULL DEFAULT NULL,
+    email_error VARCHAR(255) NULL DEFAULT NULL,
+    wa_sent_at DATETIME NULL DEFAULT NULL,
+    last_download_at DATETIME NULL DEFAULT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_ebook_reg (registration_id),
+    KEY idx_ebook_created (created_at),
+    FOREIGN KEY (registration_id) REFERENCES registrations(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

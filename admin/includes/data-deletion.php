@@ -192,6 +192,15 @@ function dd_scan(PDO $db, string $phone): array
     }
     $add('registration_tasks', 'করণীয় তালিকা (ছবিসহ)', 'delete', $tasks);
 
+    // 📚 ডিজিটাল বইয়ের ডাউনলোড লিংক (ইমেইলসহ) — নিজের অর্ডারের সাথে জোড়া; মুছলে লিংকও অচল
+    if ($out['regs'] && db_has_table($db, 'ebook_deliveries')) {
+        $in = implode(',', array_map('intval', array_keys($out['regs'])));
+        try {
+            $add('ebook_deliveries', 'ডিজিটাল বইয়ের লিংক (ইমেইলসহ)', 'delete',
+                $db->query("SELECT id, email FROM ebook_deliveries WHERE registration_id IN ($in)")->fetchAll());
+        } catch (Throwable $e) {}
+    }
+
     // ফেসবুক ইনবক্স — লেখার ভেতরে নম্বরটা থাকলে (মেসেঞ্জারে নম্বর লিখে পাঠানো সাধারণ ব্যাপার)।
     // কথোপকথন মুছলে তার সব মেসেজও মোছে (FK CASCADE)। 🔴 নম্বর ছাড়া ফেসবুক-পরিচয়ে মেলানো যায় না।
     foreach (['meta_contacts' => ['SELECT DISTINCT c.id, c.name FROM meta_contacts c JOIN meta_messages m ON m.contact_id = c.id WHERE m.text LIKE :p', 'ফেসবুক মেসেঞ্জারের কথোপকথন'],

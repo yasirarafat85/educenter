@@ -129,6 +129,10 @@ function admin_nav_groups(): array
     if (admin_can('orders')) {
         $daily[] = ['key' => 'payment-inbox', 'href' => 'payment-inbox.php', 'file' => 'payment-inbox.php', 'icon' => 'inbox', 'label' => 'পেমেন্ট ইনবক্স'];
     }
+    // 📚 ডিজিটাল বই (২০২৬-১২-০৯)
+    if (admin_can('orders')) {
+        $daily[] = ['key' => 'ebooks', 'href' => 'ebooks.php', 'file' => 'ebooks.php', 'icon' => 'book-open', 'label' => 'ডিজিটাল বই'];
+    }
     // 📌 করণীয় ইনবক্স — WhatsApp স্ক্রিনশটের বিকল্প। টেবিল আছে ও সুইচ চালু থাকলেই দেখায়
     //    (task_feature_ready); অ্যাডমিন সেটিংসে ০ দিলে নীরবে লুকায়, ডেটা থাকে।
     if (admin_can('tasks') && task_feature_ready()) {
@@ -252,7 +256,7 @@ function admin_nav_groups(): array
         ['key' => 'guide', 'href' => 'guide.php', 'file' => 'guide.php', 'icon' => 'help-circle',      'label' => 'গাইড / সাহায্য'],
     ]];
     $groups[] = ['hub' => 'orders',   'icon' => 'clipboard-list', 'section' => '📋 অর্ডার',
-        'items' => $pick(['registrations', 'month-work', 'tasks', 'course-interests'])];
+        'items' => $pick(['registrations', 'month-work', 'tasks', 'course-interests', 'ebooks'])];
     $groups[] = ['hub' => 'parcel',   'icon' => 'package-check',  'section' => '📦 পার্সেল ও কুরিয়ার',
         'items' => $pick(['course-parcel', 'parcel-labels', 'courier', 'courier-shipment-logs', 'group-match'])];
     $groups[] = ['hub' => 'money',    'icon' => 'pie-chart',      'section' => '💰 টাকা',

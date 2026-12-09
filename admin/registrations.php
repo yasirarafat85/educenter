@@ -124,6 +124,19 @@ function reg_anchor_url(string $url, int $id): string
  * দুটোই এটাই ডাকে (একই কাজের দুই নিয়ম রাখা হয়নি): স্ট্যাটাস লেখা → খাতা বসানো →
  * রেজি ফি অটো জমা → আয় সিঙ্ক। ফেরে [বসানো কিস্তি, রেজি-ফি জমা, টাকা-বাকির ইঙ্গিত]।
  */
+/** 📚 কনফার্মের পর বইয়ের ইমেইল কী হলো — ফ্ল্যাশের এক লাইন */
+function reg_ebook_flash(?array $r): string
+{
+    if (!$r) { return ''; }
+    switch ($r['state'] ?? '') {
+        case 'sent':     return ' 📚 বইয়ের ডাউনলোড লিংক ইমেইলে পাঠানো হয়েছে।';
+        case 'no_email': return ' 📚 ক্রেতার ইমেইল নেই — "ডিজিটাল বই" পাতা থেকে WhatsApp-এ লিংক পাঠান।';
+        case 'no_file':  return ' ⚠️ এই বইয়ের PDF আপলোড করা নেই — "ডিজিটাল বই" পাতায় PDF দিন।';
+        case 'error':    return ' ⚠️ বইয়ের ইমেইল যায়নি (' . ($r['error'] ?? '') . ') — "ডিজিটাল বই" পাতা থেকে আবার পাঠান।';
+    }
+    return '';
+}
+
 function reg_apply_status(PDO $db, array $reg, string $status): array
 {
     $db->prepare('UPDATE registrations SET status = :s WHERE id = :id')->execute(['s' => $status, 'id' => (int) $reg['id']]);
@@ -162,6 +175,18 @@ function reg_apply_status(PDO $db, array $reg, string $status): array
     //    "কনফার্ম করলাম, আয়ে কিছু এল না কেন" বলে মনে হতো।
     $needsMoney = in_array($status, INCOME_STATUSES, true)
         && pay_paid_total(pay_fetch_many($db, [(int) $reg['id']])[(int) $reg['id']] ?? []) < 0.01;
+
+    /* 📚 ডিজিটাল বই (২০২৬-১২-০৯) — কনফার্ম হলেই ক্রেতার ইমেইলে ডাউনলোড লিংক।
+     *    🔴 try/catch — মেইল ব্যর্থ হলেও স্ট্যাটাস বদলানো কখনো আটকায় না;
+     *    আগে পাঠানো থাকলে আবার যায় না (`ebook_deliver()` নিজেই দেখে)। */
+    if (in_array($status, INCOME_STATUSES, true) && ($reg['type'] ?? '') === 'product') {
+        try {
+            require_once dirname(__DIR__) . '/includes/ebook.php';
+            $GLOBALS['reg_ebook_last'] = ebook_deliver($db, (int) $reg['id']);
+        } catch (Throwable $ex) {
+            error_log('ebook_deliver: ' . $ex->getMessage());
+        }
+    }
     return [$madeLedger, $regFeePosted, $needsMoney];
 }
 
@@ -191,7 +216,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'update-status') {
             set_flash('success', 'স্ট্যাটাস আপডেট হয়েছে।'
                 . ($madeLedger > 0 ? ' 📒 কোর্সের সেটিংস দেখে ' . $madeLedger . ' টি কিস্তির খাতা বসানো হয়েছে।' : '')
                 . ($regFeePosted > 0 ? ' 💰 রেজিস্ট্রেশন ফি ৳' . number_format($regFeePosted, 2) . ' অটো জমা বসানো হয়েছে।' : '')
-                . ($needsMoney ? ' 💰 কত টাকা হাতে এসেছে সেটা "টাকা" চিপে ক্লিক করে বসিয়ে সেভ করুন — আয় ওখান থেকেই বইয়ে যাবে।' : ''));
+                . ($needsMoney ? ' 💰 কত টাকা হাতে এসেছে সেটা "টাকা" চিপে ক্লিক করে বসিয়ে সেভ করুন — আয় ওখান থেকেই বইয়ে যাবে।' : '')
+                . reg_ebook_flash($GLOBALS['reg_ebook_last'] ?? null));
         }
     }
     redirect(reg_anchor_url($returnUrl, $id));

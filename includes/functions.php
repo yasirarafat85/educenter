@@ -1606,7 +1606,9 @@ function render_item_card(array $item, string $type): string
         : ($type === 'course'
             ? '<a href="' . $actionUrl . '" class="pricing-cta block w-full text-center py-3 px-4 rounded-xl font-bold text-white shadow-lg" style="background:' . $grad . '">' . $actionLabel . '</a>'
             // 🛒 ওয়ার্কশিট/প্রোডাক্ট — ডাইরেক্ট অর্ডার নয়, কার্টে যোগ (২০২৬-১১-০৭)
-            : cart_add_button_html($type, $id, 'কার্টে যোগ করুন', 'pricing-cta block w-full text-center py-3 px-4 rounded-xl font-bold text-white shadow-lg', 'background:' . $grad));
+            : (($type === 'product' && !empty($item['is_digital']))   // 📚 ডিজিটাল বই (২০২৬-১২-০৯)
+                ? '<p class="text-center text-xs font-bold mb-1.5" style="color:#1d4ed8;">📄 PDF বই — ইমেইলে পাবেন</p>' : '')
+              . cart_add_button_html($type, $id, 'কার্টে যোগ করুন', 'pricing-cta block w-full text-center py-3 px-4 rounded-xl font-bold text-white shadow-lg', 'background:' . $grad));
 
     // 🔴 চলমান কোর্সের কার্ডেই "আগ্রহ জানিয়ে রাখুন" (২০২৬-০৯-২৪, ইউজার: "সবাই তো বিস্তারিততে
     // নাও যেতে পারে")। কার্ড একটাই ফাংশন থেকে রেন্ডার হয় বলে **কোর্স পেজ ও হোমপেজ দুটোতেই**
@@ -2401,6 +2403,8 @@ function cart_contents(): array
             'price_text' => $item['price'] ?? '',
             'unit'       => $unit,
             'line'       => $unit * $qty,
+            // 📚 ডিজিটাল PDF বই (২০২৬-১২-০৯) — মাইগ্রেশনের আগে কলামই নেই, তাই false
+            'digital'    => $type === 'product' && !empty($item['is_digital']),
         ];
     }
     if ($changed) {

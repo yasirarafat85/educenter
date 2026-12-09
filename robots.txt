@@ -30,5 +30,6 @@ Disallow: /checkout-submit.php
 Disallow: /order-thanks.php
 Disallow: /my-registration
 Disallow: /report-view.php
+Disallow: /ebook
 
 Sitemap: https://shishurmedhabikash.com/sitemap.php

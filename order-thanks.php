@@ -9,6 +9,16 @@ if (!$success || empty($success['items'])) {
 }
 unset($_SESSION['order_success']);   // এক-বার দেখানো
 
+/* 📚 ডিজিটাল বই (২০২৬-১২-০৯) — TrxID দেওয়ার স্থায়ী পাতা (pay?r=..&k=..)।
+ *    ওখানে যাচাই হলেই বই ইমেইলে যায় ও ঐ পাতাতেই ডাউনলোড বোতাম আসে। */
+$hasDigital = !empty($success['digital']);
+$allDigital = !empty($success['all_digital']);
+$payUrl = '';
+if ($hasDigital) {
+    require_once __DIR__ . '/includes/payment-claim.php';
+    $payUrl = pay_link_url((int) $success['ref']);
+}
+
 $pageTitle   = 'অর্ডার সম্পন্ন';
 $pageNoIndex = true;
 $activePage  = '';
@@ -36,8 +46,25 @@ require __DIR__ . '/includes/site-header.php';
                 <span class="text-lg font-black" style="color:rgb(var(--c-primary));">৳<?= number_format($success['total']) ?></span>
             </div>
         </div>
+        <?php if (!$allDigital): ?>
         <p class="text-xs text-gray-500">* ডেলিভারি চার্জ আলাদা — আমরা যোগাযোগ করে জানিয়ে দেব।</p>
+        <?php endif; ?>
     </div>
+
+    <?php if ($hasDigital): ?>
+    <div class="ebk-steps">
+        <p class="ebk-steps-t">📄 PDF বই কীভাবে পাবেন</p>
+        <ol>
+            <li>নিচের নম্বরে টাকা পাঠান (Send Money)।</li>
+            <li>"পেমেন্ট করে TrxID দিন" চেপে TrxID লিখুন।</li>
+            <li>যাচাই হলেই বইয়ের ডাউনলোড লিংক <b><?= e((string) ($success['email'] ?? '')) ?></b>-এ চলে যাবে, ঐ পাতাতেও বোতাম আসবে।</li>
+        </ol>
+        <?php if ($payUrl !== ''): ?>
+            <a class="ebk-pay" href="<?= e($payUrl) ?>">💳 পেমেন্ট করে TrxID দিন</a>
+            <p class="ebk-steps-n">এই বোতামের লিংকটা সেভ করে রাখুন — পরে যেকোনো দিন এখানে এসে বই নামাতে পারবেন।</p>
+        <?php endif; ?>
+    </div>
+    <?php endif; ?>
 
     <?php // 💳 পেমেন্ট নাম্বার — সাধারণ (scope_all) নাম্বারগুলো। টাকা দিলে অ্যাডমিনকে জানান। ?>
     <?= render_payment_box() ?>

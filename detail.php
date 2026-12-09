@@ -143,6 +143,9 @@ require __DIR__ . '/includes/site-header.php';
                 <?= e($actionLabel) ?>
             </a>
             <?php else: // 🛒 ওয়ার্কশিট/প্রোডাক্ট — কার্টে যোগ (২০২৬-১১-০৭) ?>
+            <?php if ($type === 'product' && !empty($item['is_digital'])): // 📚 ডিজিটাল বই (২০২৬-১২-০৯) ?>
+            <p class="text-center text-sm font-semibold rounded-xl px-3 py-2.5 mb-3" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;">📄 এটা PDF বই — পেমেন্ট যাচাই হলেই ডাউনলোড লিংক আপনার ইমেইলে চলে যাবে</p>
+            <?php endif; ?>
             <?= cart_add_button_html($type, (int) $item['id'], 'কার্টে যোগ করুন', 'block w-full text-center py-4 px-6 rounded-xl font-bold text-lg shadow-lg btn-primary text-white') ?>
             <a href="cart" class="block w-full text-center py-3 px-6 mt-2 rounded-xl font-semibold border-2 text-gray-700 hover:bg-gray-50" style="border-color:rgb(var(--c-border));">🛒 কার্ট দেখুন</a>
             <?php endif; ?>

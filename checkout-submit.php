@@ -51,10 +51,20 @@ if ($customerName === '') {
 if (!is_valid_bd_phone($phone)) {
     checkout_fail('সঠিক মোবাইল নম্বর দিন (যেমন: 017xxxxxxxx)।');
 }
+/* 📚 ডিজিটাল বই থাকলে ইমেইল বাধ্যতামূলক (বই ওখানেই যায়); সব আইটেম ডিজিটাল হলে
+ *    ঠিকানা লাগে না (কিছু পাঠানো হবে না)। 🔴 ঠিক হয় সার্ভারের কার্ট থেকে, POST নয়। */
+$anyDigital = false;
+$allDigital = true;
+foreach ($lines as $l) {
+    if (!empty($l['digital'])) { $anyDigital = true; } else { $allDigital = false; }
+}
+if ($anyDigital && $email === '') {
+    checkout_fail('PDF বই পাঠাতে আপনার ইমেইল ঠিকানা দিন।');
+}
 if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
     checkout_fail('সঠিক ইমেইল ঠিকানা দিন।');
 }
-if ($address === '') {
+if ($address === '' && !$allDigital) {
     checkout_fail('ঠিকানা দিন।');
 }
 
@@ -110,8 +120,11 @@ $_SESSION['order_success'] = [
     'name'     => $customerName,
     'phone'    => $phone,
     'total'    => $total,
+    'digital'  => $anyDigital,
+    'all_digital' => $allDigital,
+    'email'    => $email,
     'items'    => array_map(static function ($l) {
-        return ['title' => $l['title'], 'qty' => $l['qty'], 'line' => $l['line'], 'type' => $l['type'], 'id' => $l['id']];
+        return ['title' => $l['title'], 'qty' => $l['qty'], 'line' => $l['line'], 'type' => $l['type'], 'id' => $l['id'], 'digital' => !empty($l['digital'])];
     }, $lines),
 ];
 redirect('order-thanks');

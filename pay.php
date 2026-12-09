@@ -62,6 +62,10 @@ $card = reg_card_fetch($db, $regId);
  *    গেট একটাই জায়গায় — `pclaim_group_links()`। */
 $groupLinks = pclaim_group_links($db, $reg);
 if ($groupLinks) { pclaim_group_mark($db, $regId, 'page'); }
+/* 📚 ডিজিটাল বই (২০২৬-১২-০৯) — অর্ডার কনফার্ম হলেই এই স্থায়ী লিংকে ডাউনলোড বোতাম
+ *    (একই চেকআউটের সব বই)। চাবি আগেই যাচাই হয়েছে (`pay_link_valid()`)। */
+require_once __DIR__ . '/includes/ebook.php';
+$bookLinks  = ebook_public_links($db, $reg);
 $resState   = (string) ($result['state'] ?? '');
 $groupInBox = $groupLinks && in_array($resState, ['verified', 'already'], true);
 
@@ -77,6 +81,8 @@ require __DIR__ . '/includes/payment-ui.php';
 <div class="max-w-xl mx-auto">
 
     <?= pay_result_box($result, $msgs, $waUrl, (int) ($result['claim_id'] ?? 0), $groupInBox ? $groupLinks : []) ?>
+
+    <?= ebook_public_html($bookLinks) ?>
 
     <?php if ($groupLinks && !$groupInBox): ?>
         <?= pclaim_group_html($groupLinks, '✅ পেমেন্ট যাচাই হয়েছে — আপনার কোর্সের গ্রুপ') ?>

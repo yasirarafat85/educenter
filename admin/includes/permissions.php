@@ -75,6 +75,7 @@ function admin_page_sections(): array
         // 🔴 টাকার বইয়ে কিছু লেখে না, কিন্তু অর্ডারের টাকার সাথে জড়িত — তাই `orders`।
         //    গোপন চাবি দেখানো/বদলানো আলাদাভাবে `admin_is_super()`-এ গার্ডেড (পাতার ভেতরে)।
         'payment-inbox.php'         => ['orders'],
+        'ebooks.php'                => ['orders'],   // 📚 ডিজিটাল বই (বই আপলোড আলাদা content:products edit চায়)
         // 📨 SMS ছাঁচ — কনফিগারেশন, তাই `settings`
         'sms-patterns.php'          => ['settings'],
         'legacy-students.php'       => ['orders'],

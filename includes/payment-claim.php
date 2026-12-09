@@ -798,6 +798,14 @@ function pclaim_after_verified(PDO $db, int $regId): void
     } catch (Throwable $e) {
         error_log('pclaim_after_verified: ' . $e->getMessage());
     }
+    /* 📚 ডিজিটাল বই (২০২৬-১২-০৯) — টাকা পুরো এলে ডিজিটাল আইটেম কনফার্ম ও বই
+     *    ইমেইলে। 🔴 আলাদা try — বই/মেইল ব্যর্থ হলেও যাচাই কখনো ভাঙে না। */
+    try {
+        require_once __DIR__ . '/ebook.php';
+        ebook_on_verified($db, $regId);
+    } catch (Throwable $e) {
+        error_log('ebook_on_verified: ' . $e->getMessage());
+    }
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

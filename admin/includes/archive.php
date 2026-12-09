@@ -44,6 +44,10 @@ function archive_children_map(): array
             (function_exists('db_has_column') && db_has_column(null, 'expenses', 'registration_id'))
                 ? [['table' => 'expenses', 'fk' => 'registration_id']]
                 : [],
+            // 📚 ডিজিটাল বইয়ের ডাউনলোড লিংক (FK CASCADE) — রিস্টোরে লিংক আবার চলে
+            (function_exists('db_has_table') && db_has_table(null, 'ebook_deliveries'))
+                ? [['table' => 'ebook_deliveries', 'fk' => 'registration_id']]
+                : [],
             // 📨 অভিভাবকের পেমেন্ট-দাবি (FK CASCADE, তাই ডিলিটে এমনিতেই যায় — বান্ডলে রাখা হয়
             // যাতে রিস্টোরে TrxID-র ইতিহাসও ফেরে, আর `UNIQUE(trxid_norm)` আবার দাবি করা আটকায়)।
             // 🔴 শর্তসাপেক্ষে: migrate-payment-sms.sql চালানোর আগে টেবিলটাই নেই, শর্ত ছাড়া দিলে
