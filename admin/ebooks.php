@@ -15,6 +15,14 @@ require_once __DIR__ . '/../includes/ebook.php';
 require_once __DIR__ . '/includes/nav.php';
 admin_require_login();
 
+/** File Manager-এ রাখা PDF-এর নাম নিরাপদ কিনা — স্পেস/বাংলা চলে; স্ল্যাশ, '..', কন্ট্রোল-অক্ষর, শুরুর ডট নয়। (ভেতরে আছে কিনা ebook_file_abs() আলাদা করে দেখে।) */
+function ebk_pdf_name_ok(string $fn): bool
+{
+    return $fn !== '' && mb_strlen($fn) <= 150 && $fn === basename($fn) && $fn[0] !== '.'
+        && strpos($fn, '..') === false && !preg_match('/[\x00-\x1F\x7F\/\\\\]/', $fn)
+        && (bool) preg_match('/\.pdf$/i', $fn) && mb_check_encoding($fn, 'UTF-8');
+}
+
 $db        = get_db();
 $pageTitle = 'ডিজিটাল বই';
 $ready     = ebook_ready($db);
@@ -126,7 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg[] = 'নতুন PDF বসানো হয়েছে';
         } elseif (($pick = (string) ($_POST['existing'] ?? '')) !== '') {
             // 📁 File Manager দিয়ে uploads/ebooks-এ রাখা PDF — নাম কড়া যাচাই, তারপর ভেতরে আছে কিনা ও সত্যিই PDF কিনা
-            if (!preg_match('/^[A-Za-z0-9._-]{1,150}\.pdf$/i', $pick) || ebook_file_abs('uploads/ebooks/' . $pick) === ''
+            if (!ebk_pdf_name_ok($pick) || ebook_file_abs('uploads/ebooks/' . $pick) === ''
                 || (string) @file_get_contents(ebook_file_abs('uploads/ebooks/' . $pick), false, null, 0, 5) !== '%PDF-') {
                 set_flash('error', 'বেছে নেওয়া ফাইলটা পাওয়া যায়নি বা PDF নয়।');
                 redirect($back . '#ebk-books');
@@ -212,7 +220,7 @@ if ($ready) {
     try {
         $pdfFiles = [];
         foreach ((array) @scandir(ebook_upload_dir()) as $fn) {
-            if (is_string($fn) && preg_match('/^[A-Za-z0-9._-]{1,150}\.pdf$/i', $fn)) { $pdfFiles[] = $fn; }
+            if (is_string($fn) && ebk_pdf_name_ok($fn)) { $pdfFiles[] = $fn; }
         }
         sort($pdfFiles);
         $books = $db->query('SELECT id, title, price, is_active, is_digital, ebook_file FROM products ORDER BY is_digital DESC, sort_order, id')->fetchAll();
@@ -363,14 +371,19 @@ require __DIR__ . '/includes/layout-top.php';
     <div class="ebk-card" id="ebk-books">
         <p class="ebk-h">📚 কোন প্রোডাক্ট PDF বই</p>
         <p class="ebk-sub">"ডিজিটাল বই" চালু করে PDF দিন। প্রোডাক্টের নাম/দাম/ছবি আগের মতোই "প্রোডাক্ট" পাতা থেকে বদলাবেন। PDF সর্বোচ্চ ৫০ MB (সার্ভারের সীমা এখন <?= e((string) ini_get('upload_max_filesize')) ?>)। PDF সরাসরি লিংকে খোলা যায় না — শুধু ক্রেতার লিংক দিয়ে।</p>
-        <details class="text-sm mb-3" style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:8px 12px">
+        <details class="text-sm mb-3"<?= $pdfFiles ? " open" : "" ?> style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:8px 12px">
             <summary class="font-semibold cursor-pointer">📁 বড় PDF (সীমার বেশি)? File Manager দিয়ে বসান</summary>
             <ol class="mt-2 space-y-1" style="padding-inline-start:18px;list-style:decimal">
                 <li>cPanel → <b>File Manager</b> → <b>public_html/uploads/ebooks</b> ফোল্ডার খুলুন।</li>
-                <li>উপরে <b>Upload</b> চেপে PDF তুলুন (নামে শুধু ইংরেজি অক্ষর/সংখ্যা/<code>-</code>/<code>_</code>, যেমন <code>my-book.pdf</code>)।</li>
+                <li>উপরে <b>Upload</b> চেপে PDF তুলুন (যেকোনো নাম চলে, শেষে <code>.pdf</code> থাকতে হবে)।</li>
                 <li>এই পাতা রিফ্রেশ করুন → বইয়ের সারিতে "📁 File Manager-এ রাখা PDF" থেকে নামটা বেছে <b>সংরক্ষণ</b> চাপুন।</li>
             </ol>
             <p class="mt-2 text-gray-600">ফোল্ডারটা বাইরে থেকে খোলা যায় না, তাই ফাইল সুরক্ষিত থাকে।</p>
+            <?php if ($pdfFiles): ?>
+                <p class="mt-2 font-semibold" style="color:#15803d">✅ ফোল্ডারে পাওয়া PDF (<?= count($pdfFiles) ?>টি): <?= e(implode(' · ', $pdfFiles)) ?></p>
+            <?php else: ?>
+                <p class="mt-2 font-semibold" style="color:#b45309">⚠️ uploads/ebooks ফোল্ডারে এখনো কোনো PDF পাওয়া যায়নি।</p>
+            <?php endif; ?>
         </details>
         <?php if (!$books): ?><p class="text-sm text-gray-500">কোনো প্রোডাক্ট নেই — আগে "প্রোডাক্ট" পাতায় যোগ করুন।</p><?php endif; ?>
         <?php foreach ($books as $b): $has = ebook_file_abs((string) $b['ebook_file']) !== ''; ?>
