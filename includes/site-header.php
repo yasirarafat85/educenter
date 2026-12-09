@@ -163,6 +163,12 @@ $metaDescription = en_digits($metaDescription);
             }
         }
     </style>
+<script>
+/* 🖼️ ছবির ফাইল হারালে খালি বাক্সের বদলে "No Image" (২০২৬-১২-০৯, অডিট B5) — নিজস্ব onerror থাকা ছবি বাদ */
+(function(){var ph='assets/img/placeholder.svg';function fix(i){if(!i||i.tagName!=='IMG'||i.getAttribute('data-ph')||i.hasAttribute('onerror')||(i.getAttribute('src')||'').indexOf('placeholder')>=0)return;i.setAttribute('data-ph','1');i.src=ph;i.style.objectFit='contain';}
+document.addEventListener('error',function(e){fix(e.target);},true);
+window.addEventListener('load',function(){var a=document.getElementsByTagName('img');for(var k=0;k<a.length;k++){if(a[k].complete&&a[k].naturalWidth===0&&a[k].getAttribute('src'))fix(a[k]);}});})();
+</script>
 </head>
 <body class="min-h-screen">
     <?php // ♿ "সরাসরি মূল লেখায় যান" — কীবোর্ড/স্ক্রিন-রিডার ব্যবহারকারীকে পুরো মেনু-লিংক

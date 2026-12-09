@@ -486,6 +486,19 @@ function parse_price_to_number(?string $price): float
     return $clean === '' ? 0.0 : (float) $clean;
 }
 
+// 💰 দাম দেখানো (২০২৬-১২-০৯, অডিট B4): অ্যাডমিন দামের ঘরে শুধু সংখ্যা লিখলে ("500" / "২,৫০০")
+// নিজে থেকেই "৳500" দেখায়; লেখা থাকলে ("৫০০ টাকা/মাস", "ফ্রি") হুবহু রাখে। 🔴 শুধু দেখানোর জন্য —
+// হিসাবে সবসময় parse_price_to_number(), ডেটা কখনো বদলায় না।
+function price_display(?string $price): string
+{
+    $p = trim((string) $price);
+    if ($p === '' || !preg_match('/^[0-9০-৯][0-9০-৯,.\s]*$/u', $p)) {
+        return $p;
+    }
+    $n = parse_price_to_number($p);
+    return '৳' . number_format($n, (floor($n) == $n) ? 0 : 2);
+}
+
 // কুরিয়ার কালেকশন অটো-হিসাব (COURIER-REDESIGN-PLAN.md ধাপ ২):
 // মান্থলি ফি (কোর্স-ফি × multiplier) + ডেলিভারি জোন প্রিসেট + (ওজন বেশি হলে) ওজন-এক্সট্রা + সমন্বয়(±)।
 // $zone: 'dhaka'|'near'|'outside' (settings key courier_dc_<zone>)। ফলাফল নন-নেগেটিভ, রাউন্ডেড।
@@ -752,7 +765,7 @@ function render_fee_box(?string $price, ?string $secLabel, ?string $secAmount, s
     $discountHtml = render_discount_html($oldPrice, $price);
 
     if ($secAmount === '') {
-        return '<div class="flex items-baseline flex-wrap gap-2 mb-4"><span class="text-3xl font-black" style="color:' . $accent . '">' . e($price) . '</span>' . $discountHtml . '</div>';
+        return '<div class="flex items-baseline flex-wrap gap-2 mb-4"><span class="text-3xl font-black" style="color:' . $accent . '">' . e(price_display($price)) . '</span>' . $discountHtml . '</div>';
     }
     $label = trim((string) $secLabel);
     $main = $label; $desc = '';
@@ -762,7 +775,7 @@ function render_fee_box(?string $price, ?string $secLabel, ?string $secAmount, s
     }
     if ($main === '') { $main = 'অতিরিক্ত ফি'; }
     return '<div class="rounded-xl border border-gray-100 bg-gray-50 p-3 mb-4">'
-        . '<div class="flex items-baseline flex-wrap gap-2"><span class="text-2xl font-black leading-tight" style="color:' . $accent . '">' . e($price) . '</span>' . $discountHtml . '</div>'
+        . '<div class="flex items-baseline flex-wrap gap-2"><span class="text-2xl font-black leading-tight" style="color:' . $accent . '">' . e(price_display($price)) . '</span>' . $discountHtml . '</div>'
         . '<div class="border-t border-gray-200 my-2"></div>'
         . '<div class="flex items-center justify-between gap-3">'
         . '<div class="min-w-0">'
@@ -3982,12 +3995,9 @@ function open_course_count(?PDO $db = null): int
     $cache = 0;
     try {
         $db   = $db ?: get_db();
-        $rows = $db->query('SELECT * FROM course_batches WHERE is_active = 1')->fetchAll();
-        foreach ($rows as $ocRow) {
-            if (course_reg_open($ocRow)) {
-                $cache++;
-            }
-        }
+        // 🔴 কোর্স ধরে গোনা (ব্যাচ নয়) — হোমপেজের হিরো-বোতামের cix_unique()-এর হুবহু নিয়ম (২০২৬-১২-০৯)
+        $rows = $db->query('SELECT cb.*, c.title FROM course_batches cb JOIN courses c ON c.id = cb.course_id WHERE cb.is_active = 1')->fetchAll();
+        $cache = count(cix_unique(array_values(array_filter($rows, fn($ocRow) => course_reg_open($ocRow)))));
     } catch (Throwable $e) {
         $cache = 0;
     }

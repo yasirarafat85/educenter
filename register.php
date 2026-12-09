@@ -48,7 +48,7 @@ require __DIR__ . '/includes/site-header.php';
         <div>
             <p class="text-xs text-gray-500 uppercase font-semibold">অর্ডার</p>
             <h2 class="font-bold text-gray-900 text-lg"><?= e($orderItem['title']) ?></h2>
-            <p class="font-bold" id="order-total" style="color:<?= $accentSolid ?>;"><?= e($orderItem['price'] ?? '') ?></p>
+            <p class="font-bold" id="order-total" style="color:<?= $accentSolid ?>;"><?= e(price_display($orderItem['price'] ?? '')) ?></p>
         </div>
     </div>
 

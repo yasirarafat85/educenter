@@ -406,7 +406,7 @@ require __DIR__ . '/includes/layout-top.php';
                 <tr class="border-b last:border-0 hover:bg-gray-50">
                     <td class="py-2.5 px-4">
                         <?php if (!empty($b['image'])): ?>
-                            <img src="<?= e(admin_image_src($b['image'])) ?>" class="w-12 h-12 object-cover rounded-lg border">
+                            <img src="<?= e(admin_image_src($b['image'])) ?>" alt="" class="w-12 h-12 object-cover rounded-lg border">
                         <?php else: ?>
                             <div class="w-12 h-12 bg-gray-100 rounded-lg border flex items-center justify-center text-gray-300"><i data-lucide="image" class="w-5 h-5"></i></div>
                         <?php endif; ?>

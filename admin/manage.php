@@ -291,7 +291,7 @@ require __DIR__ . '/includes/layout-top.php';
         <?php foreach ($listRows as $row): ?>
         <div class="list-item bg-white rounded-2xl shadow overflow-hidden flex sm:block">
             <?php if (!empty($row[$imageField])): ?>
-                <img src="<?= e(admin_image_src($row[$imageField])) ?>" class="w-28 h-28 sm:w-full sm:h-36 object-cover flex-shrink-0" loading="lazy">
+                <img src="<?= e(admin_image_src($row[$imageField])) ?>" alt="" class="w-28 h-28 sm:w-full sm:h-36 object-cover flex-shrink-0" loading="lazy">
             <?php else: ?>
                 <div class="w-28 h-28 sm:w-full sm:h-36 bg-gray-100 flex items-center justify-center text-gray-300 flex-shrink-0"><i data-lucide="image" class="w-8 h-8"></i></div>
             <?php endif; ?>
@@ -333,7 +333,7 @@ require __DIR__ . '/includes/layout-top.php';
                 <tr class="text-left text-gray-500 border-b bg-gray-50">
                     <?php if ($imageField): ?><th class="py-3 px-4">ছবি</th><?php endif; ?>
                     <?php foreach ($conf['list_columns'] as $col): ?>
-                        <th class="py-3 px-4"><?= e($conf['fields'][$col]['label']) ?></th>
+                        <th class="py-3 px-4"><?= e($conf['fields'][$col]['list_label'] ?? $conf['fields'][$col]['label']) ?></th>
                     <?php endforeach; ?>
                     <?php if ($entityKey === 'courses'): ?>
                         <th class="py-3 px-4">সক্রিয় ব্যাচ</th>
@@ -360,7 +360,7 @@ require __DIR__ . '/includes/layout-top.php';
                     <?php if ($imageField): ?>
                     <td class="py-2.5 px-4">
                         <?php if (!empty($row[$imageField])): ?>
-                            <img src="<?= e(admin_image_src($row[$imageField])) ?>" class="w-12 h-12 object-cover rounded-lg border">
+                            <img src="<?= e(admin_image_src($row[$imageField])) ?>" alt="" class="w-12 h-12 object-cover rounded-lg border">
                         <?php else: ?>
                             <div class="w-12 h-12 bg-gray-100 rounded-lg border flex items-center justify-center text-gray-300"><i data-lucide="image" class="w-5 h-5"></i></div>
                         <?php endif; ?>

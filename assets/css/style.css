@@ -1386,3 +1386,9 @@ a.pg-link:hover { background: rgb(var(--c-tint)); transform: translateY(-1px); }
 .ebk-steps-n{font-size:12.5px;line-height:1.7;margin:8px 0 0;color:#374151}
 .ebk-box .pay-grp-fb{background:#16a34a}
 .ebk-off{background:#9ca3af;cursor:default}
+
+/* 🎨 পাবলিক সাইটে হার্ডকোড বেগুনি লিংক/আইকন থিমের রঙে (২০২৬-১২-০৯, অডিট B3)
+   — সেটিংসে সাইট-থিম বদলালে এগুলোও বদলায়। style.css Tailwind-এর পরে লোড হয় বলে এটাই জেতে।
+   ⚠️ অ্যাডমিন প্যানেল এই ফাইল লোড করে না, তাই সেখানে কিছু বদলায় না। */
+.text-indigo-600 { color: rgb(var(--c-deep)); }
+.text-indigo-500 { color: rgb(var(--c-primary)); }

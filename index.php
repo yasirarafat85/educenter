@@ -26,7 +26,6 @@ foreach ($allBatches as $cbRow) {
     if (!course_reg_open($cbRow)) {
         continue;
     }
-    $openCourseCount++;
     $cbTs = course_deadline_ts($cbRow['registration_deadline'] ?? '');
     if ($cbTs !== null) {
         $cbRow['_deadline_ts'] = $cbTs;
@@ -39,6 +38,8 @@ usort($deadlineCourses, fn($a, $b) => $a['_deadline_ts'] <=> $b['_deadline_ts'])
 $heroOpen = cix_unique(array_values(array_filter($allBatches, fn($c) => course_reg_open($c))));
 $heroSoon = array_diff_key(cix_unique(array_values(array_filter($allBatches, fn($c) => !course_reg_open($c)))), $heroOpen);
 $heroAll  = count($heroOpen) + count($heroSoon);
+// 🔴 চিপ/ফুটারের "এখন N টি কোর্সে ভর্তি চলছে" — হিরোর বোতামের সাথে একই সংখ্যা (কোর্স ধরে, ব্যাচ নয়; ২০২৬-১২-০৯)
+$openCourseCount = count($heroOpen);
 $deadlineCourses = array_slice($deadlineCourses, 0, 3);   // পট্টিতে সর্বোচ্চ ৩টা, নাহলে হিরোকেই ঢেকে দিত
 
 // হোমপেজের ৩টা কার্ড — 🔴 ঘড়ি-চলা ব্যাচ সবার আগে (সময় যত কাছে তত আগে), তারপর আগের

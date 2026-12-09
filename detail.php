@@ -33,7 +33,7 @@ $backLabel = $type === 'course' ? 'সব কোর্স দেখুন' : ($t
 $copyLabel = $type === 'course' ? 'এই কোর্সের লিংক কপি করুন'
     : ($type === 'worksheet' ? 'এই ওয়ার্কশিটের লিংক কপি করুন' : 'এই প্রোডাক্টের লিংক কপি করুন');
 $registrationClosed = $type === 'course' && !course_reg_open($item);
-$actionLabel = $registrationClosed ? 'রেজিস্ট্রেশন বন্ধ' : ($type === 'course' ? 'Register Now - রেজিস্ট্রেশন করুন' : 'Order Now - অর্ডার করুন');
+$actionLabel = $registrationClosed ? 'রেজিস্ট্রেশন বন্ধ' : ($type === 'course' ? 'এখনই রেজিস্ট্রেশন করুন' : 'এখনই অর্ডার করুন');
 $actionUrl = $type === 'course' ? ('course-register?course_id=' . (int) $item['id']) : ('register?type=' . urlencode($type) . '&id=' . (int) $item['id']);
 
 // 🔗 এই আইটেমের পড়ার-মতো URL (`course/12-নাম`) — পুরনো `detail?type=..&id=..` রূপে
@@ -78,7 +78,7 @@ require __DIR__ . '/includes/site-header.php';
                 <?php else: ?>
                 <div class="flex items-center gap-3 bg-gradient-to-r from-blue-50 to-blue-100 p-4 rounded-xl border border-blue-200">
                     <span class="icon-circle bg-blue-200 text-blue-700 w-10 h-10 flex-shrink-0"><i data-lucide="wallet" class="w-5 h-5"></i></span>
-                    <span class="text-blue-800 font-bold text-lg flex items-baseline flex-wrap gap-2">মূল্য: <?= e($item['price'] ?? '') ?><?= render_discount_html($item['old_price'] ?? '', $item['price'] ?? '') ?></span>
+                    <span class="text-blue-800 font-bold text-lg flex items-baseline flex-wrap gap-2">মূল্য: <?= e(price_display($item['price'] ?? '')) ?><?= render_discount_html($item['old_price'] ?? '', $item['price'] ?? '') ?></span>
                 </div>
                 <?php endif; ?>
                 <?php if (!empty($item['duration']) && !$hideTerms): ?>
