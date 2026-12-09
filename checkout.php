@@ -55,6 +55,8 @@ require __DIR__ . '/includes/site-header.php';
         </div>
         <?php if (!$allDigital): ?>
         <p class="text-xs text-gray-500 mt-2">* ডেলিভারি চার্জ আলাদা — অর্ডারের পর জানানো হবে।</p>
+        <?php else: ?>
+        <p class="text-xs text-gray-500 mt-2">📄 ডিজিটাল বই (PDF) — কোনো ডেলিভারি চার্জ নেই।</p>
         <?php endif; ?>
         <?php if ($anyDigital): ?>
         <p class="text-xs mt-2 font-semibold" style="color:#1d4ed8;">📄 PDF বই: পেমেন্ট যাচাই হলেই ডাউনলোড লিংক আপনার ইমেইলে চলে যাবে — কিছু পাঠাতে হবে না।</p>

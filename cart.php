@@ -90,7 +90,18 @@ require __DIR__ . '/includes/site-header.php';
                 <span class="text-lg font-semibold text-gray-700">সর্বমোট</span>
                 <span class="text-2xl font-black" style="color:rgb(var(--c-primary));">৳<?= number_format($total) ?></span>
             </div>
+            <?php
+            // 📚 ডিজিটাল বইয়ে ডেলিভারি চার্জ নেই (২০২৬-১২-০৯) — checkout/order-thanks-এর একই নিয়ম
+            $cartDigital = 0;
+            foreach ($lines as $cl) { if (!empty($cl['digital'])) { $cartDigital++; } }
+            ?>
+            <?php if ($cartDigital === count($lines)): ?>
+            <p class="text-xs text-gray-500 mb-4">📄 ডিজিটাল বই (PDF) — কোনো ডেলিভারি চার্জ নেই। টাকা যাচাই হলে বইটা ইমেইলে বা WhatsApp-এ পাবেন।</p>
+            <?php elseif ($cartDigital > 0): ?>
+            <p class="text-xs text-gray-500 mb-4">* ডেলিভারি চার্জ শুধু ছাপা জিনিসে — অর্ডারের পর আমরা জানিয়ে দেব। 📄 PDF বই ইমেইলে বা WhatsApp-এ পাবেন।</p>
+            <?php else: ?>
             <p class="text-xs text-gray-500 mb-4">* ডেলিভারি চার্জ আলাদা — অর্ডারের পর আমরা জানিয়ে দেব।</p>
+            <?php endif; ?>
             <a href="checkout" class="btn-primary text-white font-bold text-lg py-3.5 px-6 rounded-xl block text-center shadow-lg">চেকআউট করুন →</a>
             <div class="flex flex-wrap items-center justify-between gap-3 mt-4">
                 <a href="products" class="text-sm font-semibold text-gray-600 hover:underline">← আরও কেনাকাটা করুন</a>
