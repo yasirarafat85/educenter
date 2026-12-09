@@ -311,6 +311,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== '') {
         if (isset(mai_ready_styles()[$rs])) { update_setting('meta_ai_ready_style', $rs); }
         $persona = trim(str_replace("\r\n", "\n", (string) ($_POST['ai_persona'] ?? '')));
         update_setting('meta_ai_persona', mb_substr($persona, 0, 3000));
+        update_setting('meta_ai_word_fix', mb_substr(trim(str_replace("\r\n", "\n", (string) ($_POST['ai_word_fix'] ?? ''))), 0, 3000));
         set_flash('success', '🤖 AI-র সেটিংস সংরক্ষণ হয়েছে।' . (mai_has_key() ? '' : ' চাবি না বসালে AI কাজ করবে না।'));
         redirect(mk_back('ai'));
     }
@@ -945,6 +946,9 @@ require __DIR__ . '/includes/layout-top.php';
             <label>AI-কে নির্দেশনা (কীভাবে কথা বলবে)</label>
             <textarea name="ai_persona" rows="4" placeholder="<?= e(mai_default_persona()) ?>"><?= e((string) get_setting('meta_ai_persona')) ?></textarea>
             <p class="mk-hint">খালি রাখলে ধূসর লেখাটাই ব্যবহার হবে। দাম/তারিখ এখানে লিখবেন না — ওগুলো সবসময় সাইট থেকে টাটকা নেওয়া হয়। "না জানলে চুপ থাকা", "দাম বানিয়ে না বলা" নিয়মগুলো আগে থেকেই বসানো, বদলানো যায় না।</p>
+            <label>✍️ বানান ঠিক করা (AI-র লেখায় এই শব্দগুলো নিজে থেকে বদলে যাবে)</label>
+            <textarea name="ai_word_fix" rows="3" placeholder="অঙ্ক = অংক"><?= e(mai_word_fixes_raw()) ?></textarea>
+            <p class="mk-hint">প্রতি লাইনে একটা: <b>ভুল = ঠিক</b> (যেমন "অঙ্ক = অংক")। AI যা লিখবে, পাঠানোর আগে এই শব্দগুলো বদলে যাবে। ফোন নম্বর ও সব সংখ্যা এমনিতেই ইংরেজি অঙ্কে বদলে যায় ("০১685…" আর যাবে না)।</p>
             <div class="mk-row mt-3">
                 <button type="submit" class="mk-btn bg-indigo-600 text-white">💾 সংরক্ষণ করুন</button>
             </div>
