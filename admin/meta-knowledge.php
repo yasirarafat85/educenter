@@ -28,7 +28,7 @@ $db = get_db();
 $pageTitle = 'ফেসবুক উত্তর-ভান্ডার';
 $me = (string) ($_SESSION['admin_username'] ?? '');
 $ready = mkb_ready($db);
-$tab = in_array($_GET['tab'] ?? '', ['rules', 'kb', 'images', 'learn', 'ai', 'week', 'report', 'post'], true) ? $_GET['tab'] : 'rules';
+$tab = in_array($_GET['tab'] ?? '', ['rules', 'kb', 'images', 'learn', 'ai', 'ailog', 'week', 'report', 'post'], true) ? $_GET['tab'] : 'rules';
 $action = (string) ($_GET['action'] ?? '');
 
 function mk_back(string $tab, array $extra = []): string
@@ -437,6 +437,14 @@ if ($ready && $tab === 'report') {
     $report = mai_report($db, (int) ($_GET['days'] ?? 7));
     $refRep = mgr_ref_report($db, (int) ($_GET['days'] ?? 7) === 30 ? 30 : 7);
 }
+$aiList = null;
+$alF = [
+    'days' => in_array((int) ($_GET['days'] ?? 7), [1, 7, 30, 0], true) ? (int) ($_GET['days'] ?? 7) : 7,
+    'show' => in_array($_GET['show'] ?? '', ['all', 'sent', 'draft', 'human', 'error'], true) ? $_GET['show'] : 'all',
+    'ch'   => in_array($_GET['ch'] ?? '', ['all', 'message', 'comment'], true) ? $_GET['ch'] : 'all',
+    'q'    => trim((string) ($_GET['q'] ?? '')),
+];
+if ($aiReady && $tab === 'ailog') { $aiList = mai_log_list($db, $alF, (int) ($_GET['page'] ?? 1)); }
 $week = null;
 if ($ready && $tab === 'week') { $week = mgr_week_summary($db, (int) ($_GET['days'] ?? 7)); }
 $postOut = $_SESSION['mk_post'] ?? null; unset($_SESSION['mk_post']);
@@ -469,6 +477,24 @@ require __DIR__ . '/includes/layout-top.php';
 .mk-chip{display:inline-block;padding:.15rem .55rem;border-radius:999px;font-size:.78rem;font-weight:600;background:#EEF2FF;color:#3730A3;margin:0 .25rem .25rem 0;overflow-wrap:anywhere}
 .mk-more summary{cursor:pointer;font-size:.8rem;font-weight:600;color:rgb(var(--c-primary));margin-top:.25rem}
 .mk-more .mk-pre{margin-top:.35rem;padding:.5rem .65rem;border-radius:.6rem;background:#F9FAFB}
+.al-flt{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-end}
+.al-flt label{display:flex;flex-direction:column;gap:.2rem;min-width:0}
+.al-flt select,.al-flt input{border:1px solid #D1D5DB;border-radius:.6rem;padding:.45rem .6rem;font-size:16px;max-width:100%;background:#fff}
+.al-flt .al-q{flex:1 1 180px}
+.al-go{background:rgb(var(--c-primary));color:#fff;border-radius:.6rem;padding:.55rem .9rem;font-weight:600;min-height:44px}
+.al-sum{display:flex;flex-wrap:wrap;gap:.4rem}
+.al-chip{display:inline-flex;gap:.35rem;align-items:center;padding:.35rem .7rem;border-radius:999px;border:1px solid #E5E7EB;font-size:.85rem;color:#374151;background:#fff}
+.al-chip.on{background:rgb(var(--c-primary));border-color:rgb(var(--c-primary));color:#fff}
+.al-row{margin-top:.6rem}
+.al-head{display:flex;flex-wrap:wrap;gap:.4rem;justify-content:space-between;align-items:center}
+.al-who{font-weight:700;color:#1F2937;min-width:0;overflow-wrap:anywhere}
+.al-who a{color:rgb(var(--c-primary));text-decoration:underline}
+.al-state{font-size:.78rem;font-weight:600;padding:.2rem .6rem;border-radius:999px}
+.al-lbl{font-size:.75rem;font-weight:700;color:#6B7280;margin-top:.6rem;margin-bottom:.2rem}
+.al-q-box{background:#F9FAFB;border-radius:.6rem;padding:.5rem .65rem}
+.al-a-box{background:#F0FDF4;border-radius:.6rem;padding:.5rem .65rem}
+.al-pages{display:flex;flex-wrap:wrap;gap:.8rem;justify-content:center;align-items:center;margin:1rem 0;font-size:.9rem}
+.al-pages a{padding:.5rem .9rem;border:1px solid #D1D5DB;border-radius:.6rem;background:#fff;min-height:44px;display:inline-flex;align-items:center}
 .mk-pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem;line-height:1.7;color:#1F2937}
 .mk-row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
 .mk-chs{display:flex;flex-wrap:wrap;gap:.4rem}
@@ -496,6 +522,7 @@ require __DIR__ . '/includes/layout-top.php';
     <a href="<?= e(mk_back('images')) ?>" class="mk-tab <?= $tab === 'images' ? 'on' : '' ?>">🖼️ ছবি <span class="text-xs" style="opacity:.75">(<?= count(mimg_all($db, false)) ?>)</span></a>
     <a href="<?= e(mk_back('learn')) ?>" class="mk-tab <?= $tab === 'learn' ? 'on' : '' ?>">💡 শেখার প্রস্তাব <?php if ($counts['learn']): ?><span class="mk-badge"><?= $counts['learn'] ?></span><?php endif; ?></a>
     <a href="<?= e(mk_back('ai')) ?>" class="mk-tab <?= $tab === 'ai' ? 'on' : '' ?>">🤖 AI <?= $aiReady && mai_has_key() ? '' : '<span class="text-xs" style="opacity:.75">(বন্ধ)</span>' ?></a>
+    <a href="<?= e(mk_back('ailog')) ?>" class="mk-tab <?= $tab === 'ailog' ? 'on' : '' ?>">🗒️ AI-র সব উত্তর</a>
     <a href="<?= e(mk_back('week')) ?>" class="mk-tab <?= $tab === 'week' ? 'on' : '' ?>">📅 সাপ্তাহিক</a>
     <a href="<?= e(mk_back('report')) ?>" class="mk-tab <?= $tab === 'report' ? 'on' : '' ?>">📊 রিপোর্ট</a>
     <a href="<?= e(mk_back('post')) ?>" class="mk-tab <?= $tab === 'post' ? 'on' : '' ?>">✍️ পোস্টের খসড়া</a>
@@ -970,7 +997,7 @@ require __DIR__ . '/includes/layout-top.php';
 
     <?php if ($aiLog): ?>
     <div class="mk-card">
-        <p class="font-bold text-gray-800 mb-2">🕘 সাম্প্রতিক AI ডাক</p>
+        <p class="font-bold text-gray-800 mb-2">🕘 সাম্প্রতিক AI ডাক <a href="<?= e(mk_back('ailog')) ?>" class="text-sm font-semibold" style="color:rgb(var(--c-primary));margin-left:.5rem">সব উত্তর — কাকে, কী পাঠিয়েছে →</a></p>
         <div class="grid gap-2">
         <?php foreach ($aiLog as $l):
             $ol = ['ok' => ['✅ উত্তর লিখেছে', 'text-green-700'], 'human' => ['🙋 জানত না', 'text-amber-700'], 'refusal' => ['🙋 জানত না', 'text-amber-700'], 'error' => ['❌ সমস্যা', 'text-red-700']][$l['outcome']] ?? [$l['outcome'], 'text-gray-700'];
@@ -1004,6 +1031,107 @@ require __DIR__ . '/includes/layout-top.php';
     if (t) { t.addEventListener('submit', function () { var b = t.querySelector('button[type=submit]'); setTimeout(function () { b.disabled = true; b.textContent = 'লিখছে…'; }, 0); }); }
 })();
 </script>
+
+<?php elseif ($ready && $tab === 'ailog'): /* ── 🗒️ AI-র সব উত্তর — নিছক পড়া ── */
+    $alUrl = function (array $o = []) use ($alF): string {
+        $p = array_merge(['days' => $alF['days'], 'show' => $alF['show'], 'ch' => $alF['ch'], 'q' => $alF['q']], $o);
+        $p = array_filter($p, function ($v) { return $v !== '' && $v !== null; });
+        return mk_back('ailog', $p);
+    };
+    $alStates = [
+        'sent'      => ['📤 পাঠানো হয়েছে', '#DCFCE7', '#166534'],
+        'draft'     => ['📝 খসড়া — পাঠানো হয়নি', '#FEF3C7', '#92400E'],
+        'used'      => ['✏️ খসড়া থেকে আপনি পাঠিয়েছেন', '#E0F2FE', '#075985'],
+        'dismissed' => ['🗑️ খসড়া বাদ দেওয়া হয়েছে', '#F3F4F6', '#4B5563'],
+        'human'     => ['🙋 AI জানত না — কিছু পাঠায়নি', '#FFEDD5', '#9A3412'],
+        'error'     => ['❌ সমস্যা — কিছু পাঠায়নি', '#FEE2E2', '#991B1B'],
+        'none'      => ['— ফল জানা যায়নি', '#F3F4F6', '#4B5563'],
+    ];
+    $bdt = fn(float $usd) => '৳' . number_format($usd * MAI_BDT_PER_USD, $usd * MAI_BDT_PER_USD < 10 ? 2 : 0);
+    $alKinds = ['draft' => 'খসড়া লেখার জন্য', 'auto' => 'নিজে থেকে পাঠানোর জন্য', 'manual' => '"AI দিয়ে লিখুন" চেপে', 'test' => 'পরীক্ষা'];
+?>
+<?php if (!$aiReady): ?>
+    <div class="mk-card text-sm text-amber-800">AI এখনো চালু হয়নি — আগে database/migrate-meta-ai.sql চালান।</div>
+<?php elseif ($aiList): $sm = $aiList['sum']; ?>
+    <div class="mk-card">
+        <p class="font-bold text-gray-800">🗒️ AI-র সব উত্তর</p>
+        <p class="text-xs text-gray-500 mt-1">প্রতিটা ঘরে: কার প্রশ্ন · তিনি কী লিখেছিলেন · AI কী লিখেছে · সেটা পাঠানো হয়েছে কিনা। নামে চাপলে পুরো কথোপকথন খোলে।</p>
+        <form method="get" action="meta-knowledge.php" class="al-flt mt-3">
+            <input type="hidden" name="tab" value="ailog">
+            <input type="hidden" name="show" value="<?= e($alF['show']) ?>">
+            <label class="text-xs text-gray-600">সময়
+                <select name="days" onchange="this.form.submit()">
+                    <?php foreach ([1 => 'আজ (২৪ ঘণ্টা)', 7 => 'শেষ ৭ দিন', 30 => 'শেষ ৩০ দিন', 0 => 'সব সময়'] as $dv => $dl): ?>
+                        <option value="<?= $dv ?>" <?= $alF['days'] === $dv ? 'selected' : '' ?>><?= e($dl) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <label class="text-xs text-gray-600">কোথায়
+                <select name="ch" onchange="this.form.submit()">
+                    <?php foreach (['all' => 'মেসেজ ও কমেন্ট', 'message' => 'শুধু মেসেজ', 'comment' => 'শুধু কমেন্ট'] as $cv => $cl): ?>
+                        <option value="<?= $cv ?>" <?= $alF['ch'] === $cv ? 'selected' : '' ?>><?= e($cl) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <label class="text-xs text-gray-600 al-q">নাম দিয়ে খুঁজুন
+                <input type="search" name="q" value="<?= e($alF['q']) ?>" placeholder="অভিভাবকের নাম">
+            </label>
+            <button type="submit" class="al-go">🔍 খুঁজুন</button>
+        </form>
+        <div class="al-sum mt-3">
+            <?php foreach ([
+                'all'   => ['সব ডাক', $sm['calls']],
+                'sent'  => ['📤 পাঠানো', $sm['sent']],
+                'draft' => ['📝 খসড়া', max(0, $sm['calls'] - $sm['sent'] - $sm['human'] - $sm['error'])],
+                'human' => ['🙋 জানত না', $sm['human']],
+                'error' => ['❌ সমস্যা', $sm['error']],
+            ] as $sk => [$sl, $sn]): ?>
+                <a href="<?= e($alUrl(['show' => $sk, 'page' => null])) ?>" class="al-chip <?= $alF['show'] === $sk ? 'on' : '' ?>"><?= e($sl) ?> <b><?= (int) $sn ?></b></a>
+            <?php endforeach; ?>
+            <span class="text-xs text-gray-500" style="align-self:center">খরচ $<?= number_format($sm['cost'], 4) ?> (≈ <?= e($bdt($sm['cost'])) ?>)</span>
+        </div>
+    </div>
+
+    <?php if (!$aiList['rows']): ?>
+        <div class="mk-card text-sm text-gray-500">এই ছাঁকনিতে কিছু পাওয়া যায়নি।</div>
+    <?php endif; ?>
+    <?php foreach ($aiList['rows'] as $l):
+        $stt = $alStates[$l['state']] ?? $alStates['none'];
+        $isC = $l['channel'] === 'comment';
+        $who = $l['who'] !== '' ? $l['who'] : ($l['kind'] === 'test' ? 'পরীক্ষা (উত্তর-ভান্ডার পাতা থেকে)' : ($isC ? 'কমেন্টকারী' : 'নাম জানা নেই'));
+        $link = '';
+        if (!$isC && $l['contact_id']) { $link = 'meta-inbox.php?tab=messages&c=' . (int) $l['contact_id']; }
+        elseif ($isC && $l['cm_row']) { $link = 'meta-inbox.php?tab=comments&st=all#cm-' . (int) $l['cm_row']; }
+    ?>
+        <div class="mk-card al-row" style="box-shadow:inset 4px 0 0 <?= e($stt[2]) ?>, 0 1px 3px rgba(0,0,0,.08)">
+            <div class="al-head">
+                <span class="al-who"><?= $isC ? '🗨️' : '💬' ?>
+                    <?php if ($link): ?><a href="<?= e($link) ?>" target="_blank" rel="noopener"><?= e($who) ?></a><?php else: ?><?= e($who) ?><?php endif; ?>
+                </span>
+                <span class="al-state" style="background:<?= e($stt[1]) ?>;color:<?= e($stt[2]) ?>"><?= e($stt[0]) ?></span>
+            </div>
+            <p class="text-xs text-gray-500 mt-1"><?= e(date('d M Y, h:i A', strtotime((string) $l['created_at']))) ?> · <?= $isC ? 'কমেন্ট' : 'মেসেজ' ?> · <?= e($alKinds[$l['kind']] ?? $l['kind']) ?> · $<?= number_format((float) $l['cost_usd'], 4) ?></p>
+            <?php if ($l['question'] !== ''): ?>
+                <p class="al-lbl">❓ তিনি লিখেছিলেন</p>
+                <?php mk_preview((string) $l['question'], 'al-q-box', 300, 5); ?>
+            <?php endif; ?>
+            <?php if ($l['answer'] !== ''): ?>
+                <p class="al-lbl"><?= $l['state'] === 'sent' ? '🤖 AI যা পাঠিয়েছে' : '🤖 AI যা লিখেছিল' ?></p>
+                <?php mk_preview((string) $l['answer'], 'al-a-box', 600, 10); ?>
+            <?php endif; ?>
+            <?php if ($l['note'] !== ''): ?><p class="text-xs text-amber-700 mt-1">কেন পাঠানো হয়নি: <?= e($l['note']) ?></p><?php endif; ?>
+            <?php if ($l['error']): ?><p class="text-xs text-red-600 mt-1"><?= e($l['error']) ?></p><?php endif; ?>
+        </div>
+    <?php endforeach; ?>
+
+    <?php if ($aiList['pages'] > 1): $pg = $aiList['page']; ?>
+        <div class="al-pages">
+            <?php if ($pg > 1): ?><a href="<?= e($alUrl(['page' => $pg - 1])) ?>">← আগের</a><?php endif; ?>
+            <span>পাতা <?= $pg ?> / <?= $aiList['pages'] ?> (মোট <?= (int) $aiList['total'] ?>)</span>
+            <?php if ($pg < $aiList['pages']): ?><a href="<?= e($alUrl(['page' => $pg + 1])) ?>">পরের →</a><?php endif; ?>
+        </div>
+    <?php endif; ?>
+<?php endif; ?>
 
 <?php elseif ($ready && $tab === 'week' && $week): /* ── 📅 সাপ্তাহিক সারসংক্ষেপ (ঘ-১৪) — নিছক পড়া ── */
     $wc = $week['cur']; $wp = $week['prev']; $wd = $week['days'];

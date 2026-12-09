@@ -1263,6 +1263,134 @@ function mai_handle_fresh(PDO $db, array $items): array
     return $out;
 }
 
+/**
+ * 🗒️ AI-র সব উত্তরের লগ (উত্তর-ভান্ডার → "AI-র সব উত্তর" ট্যাব) — কাকে, কী প্রশ্ন, AI কী লিখল, পাঠানো হলো কিনা।
+ * 🔴 নিছক পড়া, কিছুই লেখে না। নতুন কলাম লাগে না — প্রশ্ন আসে meta_messages (ref = 'm<id>') / meta_comments থেকে,
+ *    পাঠানো উত্তর = ঐ কথোপকথনে লগের সময়ের কাছাকাছি source='ai' মেসেজ (কমেন্টে: ঐ কমেন্টের নিচে AI-র রিপ্লাই),
+ *    না-পাঠানো উত্তর = meta_ai_drafts (একই channel + ref)।
+ * $f: days (0 = সব) · show (all|sent|draft|human|error) · ch (all|message|comment) · q (নাম)
+ * ফেরত: ['rows', 'total', 'pages', 'page', 'sum' => [calls, sent, human, error, cost]]
+ */
+function mai_log_list(PDO $db, array $f, int $page, int $perPage = 30): array
+{
+    $out = ['rows' => [], 'total' => 0, 'pages' => 1, 'page' => 1, 'sum' => ['calls' => 0, 'sent' => 0, 'human' => 0, 'error' => 0, 'cost' => 0.0]];
+    if (!mai_ready($db)) { return $out; }
+    // পাঠানো উত্তরের id — একই এক্সপ্রেশন SELECT ও WHERE দুই জায়গায় (প্লেসহোল্ডার নেই)
+    $sentMsg = "(SELECT m.id FROM meta_messages m WHERE l.channel = 'message' AND m.contact_id = mc.id AND m.direction = 'out' AND m.source = 'ai'
+                 AND m.sent_at >= DATE_SUB(l.created_at, INTERVAL 20 SECOND) AND m.sent_at <= DATE_ADD(l.created_at, INTERVAL 10 MINUTE)
+                 ORDER BY m.id LIMIT 1)";
+    $sentCm  = "(SELECT c2.id FROM meta_comments c2 WHERE l.channel = 'comment' AND c2.parent_id = l.target AND c2.source = 'ai' ORDER BY c2.id LIMIT 1)";
+    $sentExpr = "COALESCE($sentMsg, $sentCm)";
+    $from = "FROM meta_ai_log l
+             LEFT JOIN meta_contacts mc ON l.channel = 'message' AND mc.psid = l.target
+             LEFT JOIN meta_comments cm ON l.channel = 'comment' AND cm.comment_id = l.target";
+    $where = ["l.channel IN ('message','comment')"]; $params = []; // এজেন্ট/পোস্টের খসড়ার ডাক এখানে নয়
+    $days = (int) ($f['days'] ?? 0);
+    if ($days > 0) { $where[] = 'l.created_at >= :since'; $params['since'] = date('Y-m-d H:i:s', time() - $days * 86400); }
+    $ch = (string) ($f['ch'] ?? 'all');
+    if ($ch === 'message' || $ch === 'comment') { $where[] = 'l.channel = :ch'; $params['ch'] = $ch; }
+    $q = trim((string) ($f['q'] ?? ''));
+    if ($q !== '') {
+        $where[] = "CONCAT_WS(' ', mc.name, cm.from_name) LIKE :q ESCAPE '!'";
+        $params['q'] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_substr($q, 0, 60)) . '%';
+    }
+    $base = $where;
+    $show = (string) ($f['show'] ?? 'all');
+    if ($show === 'sent')  { $where[] = "$sentExpr IS NOT NULL"; }
+    if ($show === 'draft') { $where[] = "l.outcome = 'ok' AND $sentExpr IS NULL"; }
+    if ($show === 'human') { $where[] = "l.outcome IN ('human','refusal')"; }
+    if ($show === 'error') { $where[] = "l.outcome = 'error'"; }
+    $w = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+    $bw = $base ? 'WHERE ' . implode(' AND ', $base) : '';
+    try {
+        // সারসংক্ষেপ — "দেখান" ফিল্টার বাদে (কার্ডগুলো নিজেই ফিল্টার)
+        $st = $db->prepare("SELECT COUNT(*) calls,
+                                   COALESCE(SUM(CASE WHEN $sentExpr IS NOT NULL THEN 1 ELSE 0 END), 0) sent,
+                                   COALESCE(SUM(CASE WHEN l.outcome IN ('human','refusal') THEN 1 ELSE 0 END), 0) human,
+                                   COALESCE(SUM(CASE WHEN l.outcome = 'error' THEN 1 ELSE 0 END), 0) err,
+                                   COALESCE(SUM(l.cost_usd), 0) cost $from $bw");
+        $st->execute($params);
+        $s = $st->fetch() ?: [];
+        $out['sum'] = ['calls' => (int) ($s['calls'] ?? 0), 'sent' => (int) ($s['sent'] ?? 0), 'human' => (int) ($s['human'] ?? 0),
+                       'error' => (int) ($s['err'] ?? 0), 'cost' => (float) ($s['cost'] ?? 0)];
+
+        $st = $db->prepare("SELECT COUNT(*) $from $w");
+        $st->execute($params);
+        $out['total'] = (int) $st->fetchColumn();
+        $out['pages'] = max(1, (int) ceil($out['total'] / $perPage));
+        $out['page'] = min(max(1, $page), $out['pages']);
+        $off = ($out['page'] - 1) * $perPage;
+        $st = $db->prepare("SELECT l.*, mc.id contact_id, mc.name contact_name, cm.id cm_row, cm.from_name cm_name, cm.message cm_text,
+                                   $sentMsg sent_msg_id, $sentCm sent_cm_id
+                            $from $w ORDER BY l.id DESC LIMIT " . (int) $perPage . ' OFFSET ' . (int) $off);
+        $st->execute($params);
+        $rows = $st->fetchAll();
+
+        // প্রশ্ন, পাঠানো উত্তর, খসড়া — একবারে (N+1 নয়)
+        $qIds = []; $mIds = []; $cIds = []; $refs = [];
+        foreach ($rows as $r) {
+            $ref = (string) ($r['ref'] ?? '');
+            if ($r['channel'] === 'message' && preg_match('/^m(\d+)$/', $ref, $mm)) { $qIds[] = (int) $mm[1]; }
+            if ($r['sent_msg_id']) { $mIds[] = (int) $r['sent_msg_id']; }
+            if ($r['sent_cm_id'])  { $cIds[] = (int) $r['sent_cm_id']; }
+            if ($ref !== '') { $refs[] = $ref; }
+        }
+        $msgText = [];
+        $ids = array_values(array_unique(array_merge($qIds, $mIds)));
+        if ($ids) {
+            foreach ($db->query('SELECT id, text, attach_json FROM meta_messages WHERE id IN (' . implode(',', array_map('intval', $ids)) . ')') as $m) {
+                $msgText[(int) $m['id']] = (string) $m['text'] !== '' ? (string) $m['text'] : ($m['attach_json'] ? '📎 (ছবি/ফাইল)' : '');
+            }
+        }
+        $cmText = [];
+        if ($cIds) {
+            foreach ($db->query('SELECT id, message FROM meta_comments WHERE id IN (' . implode(',', array_map('intval', array_unique($cIds))) . ')') as $c) {
+                $cmText[(int) $c['id']] = (string) $c['message'];
+            }
+        }
+        $drafts = [];
+        $refs = array_values(array_unique($refs));
+        if ($refs) {
+            $ph = []; $dp = [];
+            foreach ($refs as $i => $rf) { $ph[] = ':r' . $i; $dp['r' . $i] = $rf; }
+            $st = $db->prepare('SELECT channel, ref, question, draft, needs_human, note, status FROM meta_ai_drafts WHERE ref IN (' . implode(',', $ph) . ') ORDER BY id');
+            $st->execute($dp);
+            foreach ($st->fetchAll() as $d) { $drafts[$d['channel'] . '|' . $d['ref']] = $d; } // শেষটাই থাকে
+        }
+        foreach ($rows as &$r) {
+            $ref = (string) ($r['ref'] ?? '');
+            $d = $drafts[$r['channel'] . '|' . $ref] ?? null;
+            if ($r['channel'] === 'message') {
+                $r['who'] = (string) ($r['contact_name'] ?? '');
+                $r['question'] = preg_match('/^m(\d+)$/', $ref, $mm) ? ($msgText[(int) $mm[1]] ?? '') : '';
+            } else {
+                $r['who'] = (string) ($r['cm_name'] ?? '');
+                $r['question'] = (string) ($r['cm_text'] ?? '');
+            }
+            if ($r['question'] === '' && $d) { $r['question'] = (string) $d['question']; }
+            $r['answer'] = ''; $r['state'] = 'none'; $r['note'] = '';
+            if ($r['sent_msg_id'] || $r['sent_cm_id']) {
+                $r['state'] = 'sent';
+                $r['answer'] = $r['sent_msg_id'] ? ($msgText[(int) $r['sent_msg_id']] ?? '') : ($cmText[(int) $r['sent_cm_id']] ?? '');
+            } elseif ($r['outcome'] === 'human' || $r['outcome'] === 'refusal') {
+                $r['state'] = 'human';
+            } elseif ($r['outcome'] === 'error') {
+                $r['state'] = 'error';
+            } elseif ($d) {
+                $r['state'] = ['used' => 'used', 'dismissed' => 'dismissed'][$d['status']] ?? 'draft';
+                $r['answer'] = (string) $d['draft'];
+                $r['note'] = (string) ($d['note'] ?? '');
+            }
+            unset($r['cm_text']);
+        }
+        unset($r);
+        $out['rows'] = $rows;
+    } catch (Throwable $e) {
+        error_log('mai log list: ' . $e->getMessage());
+    }
+    return $out;
+}
+
 /** উত্তর-ভান্ডার পাতার সারসংক্ষেপ — এই মাস */
 function mai_month_stats(PDO $db): array
 {
