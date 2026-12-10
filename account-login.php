@@ -61,6 +61,7 @@ require __DIR__ . '/includes/site-header.php';
 
             <div class="text-center mt-5 pt-4 border-t border-white/20">
                 <a href="account-signup" class="text-white text-sm font-semibold">অ্যাকাউন্ট নেই? তৈরি করুন →</a>
+                <a href="my-registration" class="block mt-3 text-white/85 text-xs font-semibold hover:underline">🪪 লগইন ছাড়াই রেজিস্ট্রেশনের কার্ড খুঁজুন (মোবাইল + রেফারেন্স)</a>
             </div>
         </div>
     </div>

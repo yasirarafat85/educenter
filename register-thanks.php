@@ -131,6 +131,7 @@ require __DIR__ . '/includes/site-header.php';
         </div>
         <?= reg_card_save_link_html($payUrl) ?>
 
+        <a href="my-registration" class="rtx-home">🪪 কার্ড হারালে — মোবাইল ও রেফারেন্স দিয়ে আবার খুঁজুন</a>
         <a href="./" class="rtx-home">🏠 হোমে ফিরে যান</a>
     </div>
 

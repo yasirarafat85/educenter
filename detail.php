@@ -62,7 +62,13 @@ require __DIR__ . '/includes/site-header.php';
             <p style="margin:-12px 0 20px;"><span class="inline-flex items-center text-sm font-bold px-3 py-1 rounded-full" style="background:#e0f2fe;color:#0369a1;">👶 বয়স: <?= e($dAge) ?></span></p>
         <?php endif; ?>
 
+        <?php // 🎬 U3 — "পরিচিতি ভিডিও" চিহ্ন থাকলে ছবির জায়গায় (ট্যাপ করলে তবেই ভিডিও লোড হয়); নাহলে আগের মতো ছবি
+              $introVideo = media_owner_valid($type) ? course_intro_video($db, (int) $item['id'], $type) : null; ?>
+        <?php if ($introVideo): ?>
+        <?= render_intro_video($introVideo, (string) ($item['image'] ?? ''), (string) $item['title']) ?>
+        <?php else: ?>
         <img src="<?= e($item['image'] ?: placeholder_img()) ?>" alt="<?= e($item['title']) ?>" class="w-full object-cover rounded-xl mb-6 shadow-lg bg-white zoomable" style="aspect-ratio:4/3;">
+        <?php endif; ?>
 
         <div class="space-y-6">
             <p class="text-gray-700 text-base sm:text-lg leading-relaxed break-words" style="overflow-wrap:anywhere;"><?= nl2br(e($item['description'] ?? '')) ?></p>
@@ -184,6 +190,35 @@ $related = fetch_related_items($type, $item, 3);
 $relatedHeading = $type === 'course' ? '📚 আরও কোর্স'
     : ($type === 'worksheet' ? '📝 আরও ওয়ার্কশিট' : '🛍️ আরও প্রোডাক্ট');
 ?>
+<?php
+// ⭐ U4 — কোর্সের রিভিউ (শুধু কোর্সে)। নিজের রিভিউ না থাকলে সাধারণ সেরা রিভিউ, স্পষ্ট লেবেলসহ।
+$crv = $type === 'course' ? fetch_course_reviews((int) ($item['course_id'] ?? 0), 3) : ['rows' => [], 'own' => false];
+?>
+<?php if ($crv['rows']): ?>
+<section class="mt-12 dr-rev">
+    <h2 class="text-2xl sm:text-3xl font-black mb-2 text-center text-gray-800">⭐ <?= $crv['own'] ? 'এই কোর্স নিয়ে অভিভাবকদের মতামত' : 'অভিভাবকদের মতামত' ?></h2>
+    <?php if (!$crv['own']): ?><p class="text-center text-sm text-gray-500 mb-6">সব কোর্স মিলিয়ে বাছাই করা কয়েকটা মতামত</p><?php else: ?><div class="mb-6"></div><?php endif; ?>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <?php foreach ($crv['rows'] as $rv): $rvRate = max(1, min(5, (int) $rv['rating'])); ?>
+        <div class="colorful-card rounded-2xl shadow-lg p-6 border border-white/30">
+            <div class="flex items-center mb-4" role="img" aria-label="5 এর মধ্যে <?= $rvRate ?> তারা">
+                <?php for ($i = 0; $i < $rvRate; $i++): ?><i data-lucide="star" class="w-5 h-5 text-amber-400 fill-current" aria-hidden="true"></i><?php endfor; ?>
+            </div>
+            <p class="text-gray-600 mb-4 italic leading-relaxed break-words" style="overflow-wrap:anywhere;">"<?= e(text_excerpt((string) $rv['comment'], 260)) ?>"</p>
+            <div class="flex items-center gap-3 min-w-0">
+                <img src="<?= e($rv['image'] ?: placeholder_img('user')) ?>" alt="<?= e($rv['student_name']) ?>" class="w-10 h-10 rounded-full object-cover" loading="lazy">
+                <div class="min-w-0">
+                    <div class="font-bold text-gray-900 break-words"><?= e($rv['student_name']) ?></div>
+                    <?php if (!empty($rv['course_label'])): ?><div class="text-indigo-600 font-semibold text-sm break-words"><?= e($rv['course_label']) ?></div><?php endif; ?>
+                </div>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+    <p class="text-center mt-5"><a href="reviews" class="font-semibold underline" style="color: rgb(var(--c-deep));">সব মতামত দেখুন →</a></p>
+</section>
+<?php endif; ?>
+
 <?php if ($related): ?>
 <section class="mt-12">
     <h2 class="text-2xl sm:text-3xl font-black mb-6 text-center text-gray-800"><?= e($relatedHeading) ?></h2>

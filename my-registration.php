@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $pageTitle       = 'আমার রেজিস্ট্রেশন';
 $pageDescription = 'মোবাইল নম্বর ও রেফারেন্স নম্বর দিয়ে আপনার রেজিস্ট্রেশন কার্ড আবার দেখুন ও ডাউনলোড করুন।';
 $pageNoIndex     = true;   // 🔴 ব্যক্তিগত পাতা — গুগল যেন কখনো ইনডেক্স না করে
-$activePage      = '';
+$activePage      = 'my-registration';
 
 require __DIR__ . '/includes/site-header.php';
 ?>

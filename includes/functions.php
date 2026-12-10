@@ -2741,6 +2741,35 @@ function fetch_item(string $type, int $id): ?array
 //    prepare-এ স্ট্রিং গেলে সিনট্যাক্স এরর দেয়, আর ORDER BY-র ভেতরে প্লেসহোল্ডার সব
 //    ড্রাইভারে এক আচরণ করে না। দুটোই কোড-নিয়ন্ত্রিত সংখ্যা, ইউজার-ইনপুট নয়।
 // 🔴 পুরো ব্লক try/catch-এ — কোয়েরি ব্যর্থ হলে সেকশনটা চুপচাপ বাদ যায়, ডিটেইল পেজ ভাঙে না।
+/**
+ * ⭐ কোর্সের বিস্তারিত পাতার রিভিউ (U4, ২০২৬-১২-১০)। `reviews.course_id` (courses = parent)
+ * দিয়ে জোড়া — তাই কোর্সের সব ব্যাচে একই রিভিউ। ঐ কোর্সের সক্রিয় রিভিউ না থাকলে
+ * সাধারণ সেরা রিভিউ (রেটিং বেশি আগে) — 🔴 তখন `own = false`, আর পাতায় স্পষ্ট লেখা
+ * থাকে "সব কোর্স মিলিয়ে", যাতে অন্য কোর্সের মতামত এই কোর্সের বলে মনে না হয়।
+ * ব্যর্থ হলে খালি (পাতা ভাঙে না)। ফেরে ['rows' => [...], 'own' => bool]।
+ */
+function fetch_course_reviews(int $courseId, int $limit = 3): array
+{
+    $limit = max(1, min(6, $limit));
+    try {
+        $db = get_db();
+        if ($courseId > 0) {
+            $st = $db->prepare('SELECT * FROM reviews WHERE is_active = 1 AND course_id = :c
+                                ORDER BY sort_order ASC, id DESC LIMIT ' . $limit);
+            $st->execute(['c' => $courseId]);
+            $rows = $st->fetchAll();
+            if ($rows) {
+                return ['rows' => $rows, 'own' => true];
+            }
+        }
+        $rows = $db->query('SELECT * FROM reviews WHERE is_active = 1
+                            ORDER BY rating DESC, sort_order ASC, id DESC LIMIT ' . $limit)->fetchAll();
+        return ['rows' => $rows, 'own' => false];
+    } catch (Throwable $e) {
+        return ['rows' => [], 'own' => false];
+    }
+}
+
 function fetch_related_items(string $type, array $item, int $limit = 3): array
 {
     $id = (int) ($item['id'] ?? 0);
@@ -3854,6 +3883,75 @@ function bn_digits($n): string
 
 // পাবলিক পেজে বোতাম দুটো + ওভারলে। কিছু না থাকলে খালি স্ট্রিং (বোতামই দেখায় না)।
 // 🔴 স্টাইল সাধারণ CSS-এ (`assets/css/style.css`-এর `.cm-*`) — Tailwind রিবিল্ড লাগে না।
+/**
+ * 🎬 পরিচিতি ভিডিও (U3, ২০২৬-১২-১০) — `course_media.is_intro = 1` চিহ্ন দেওয়া প্রথম
+ * ভিডিওর `course_video_parse()` ফল (+ 'caption'), নাহলে null। কলাম না থাকলে
+ * (মাইগ্রেশনের আগে) `is_intro` ঘরটাই আসে না → null, পাতা আগের মতো ছবি দেখায়।
+ */
+function course_intro_video(?PDO $db, int $ownerId, string $ownerType = 'course'): ?array
+{
+    $db = $db instanceof PDO ? $db : get_db();
+    foreach (course_media_fetch($db, $ownerId, $ownerType)['videos'] as $v) {
+        if ((int) ($v['is_intro'] ?? 0) !== 1) {
+            continue;
+        }
+        $meta = course_video_parse((string) $v['video_url']);
+        if ($meta) {
+            $meta['caption'] = trim((string) $v['caption']);
+            return $meta;
+        }
+    }
+    return null;
+}
+
+/**
+ * পরিচিতি ভিডিওর ব্লক — থাম্বনেইল + বড় ▶ বোতাম; ট্যাপ করলে তবেই `<iframe>` বসে
+ * (🔴 আগে থেকে বসানো নয় — পাতা ভারী হতো, গ্যালারির একই নিয়ম)। থাম্বনেইল না এলে
+ * আইটেমের নিজের ছবি। JS `intro_video_script()` (static, একবার)।
+ */
+function render_intro_video(array $meta, string $fallbackImg, string $alt): string
+{
+    $thumb = (string) ($meta['thumb'] ?? '');
+    $fb = $fallbackImg !== '' ? $fallbackImg : placeholder_img();
+    $cap = (string) ($meta['caption'] ?? '');
+    return '<div class="iv-wrap mb-6" data-iv-embed="' . e((string) $meta['embed']) . '">'
+        . '<img src="' . e($thumb !== '' ? $thumb : $fb) . '" alt="' . e($alt) . '" class="iv-thumb"'
+        . ' data-fb="' . e($fb) . '" onerror="this.onerror=null;this.src=this.getAttribute(\'data-fb\')">'
+        . '<button type="button" class="iv-play" aria-label="পরিচিতি ভিডিও চালান">'
+        . '<span class="iv-tri" aria-hidden="true"></span></button>'
+        . '<span class="iv-tag">🎬 ' . e($cap !== '' ? $cap : 'পরিচিতি ভিডিও') . '</span>'
+        . '</div>' . intro_video_script();
+}
+
+function intro_video_script(): string
+{
+    static $done = false;
+    if ($done) {
+        return '';
+    }
+    $done = true;
+    return <<<'JS'
+<script>
+(function () {
+    document.addEventListener('click', function (ev) {
+        var w = ev.target.closest && ev.target.closest('.iv-wrap');
+        if (!w || w.classList.contains('iv-on')) return;
+        var src = w.getAttribute('data-iv-embed') || '';
+        if (!/^https:\/\/(www\.youtube-nocookie\.com|drive\.google\.com)\//.test(src)) return;
+        var f = document.createElement('iframe');
+        f.src = src;
+        f.title = 'পরিচিতি ভিডিও';
+        f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+        f.allowFullscreen = true;
+        f.className = 'iv-frame';
+        w.classList.add('iv-on');
+        w.appendChild(f);
+    });
+})();
+</script>
+JS;
+}
+
 function render_course_media(?PDO $db, int $ownerId, string $ownerType = 'course'): string
 {
     // 🔴 `?PDO` ইচ্ছাকৃত — পাবলিক পেজে $db না থাকলে আগে TypeError-এ পুরো পেজ ভেঙে যেত

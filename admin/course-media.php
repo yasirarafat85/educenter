@@ -90,6 +90,8 @@ if ($hasTable) {
     }
 }
 $ready = $hasTable && $hasOwner;
+// 🎬 U3 — পরিচিতি ভিডিওর ঘর (migrate-media-intro.sql); না থাকলে চিহ্ন দেওয়ার বোতাম দেখায় না
+$introReady = $ready && db_has_column($db, 'course_media', 'is_intro');
 
 // ─────────────────────────────────────────────────────────────
 // POST হ্যান্ডলার
@@ -200,6 +202,16 @@ if ($post && $act === 'save-order' && $ready) {
             'b'  => $ownerId,
         ]);
         $n++;
+    }
+    // 🎬 পরিচিতি ভিডিও — একটাই (বা কোনোটাই নয়); শুধু এই আইটেমের **ভিডিও** সারিতে বসে
+    if ($introReady && isset($_POST['intro'])) {
+        $introId = (int) $_POST['intro'];
+        $db->prepare('UPDATE course_media SET is_intro = 0 WHERE owner_type = :t AND owner_id = :b')
+           ->execute(['t' => $ownerType, 'b' => $ownerId]);
+        if ($introId > 0) {
+            $db->prepare("UPDATE course_media SET is_intro = 1 WHERE id = :id AND owner_type = :t AND owner_id = :b AND kind = 'video'")
+               ->execute(['id' => $introId, 't' => $ownerType, 'b' => $ownerId]);
+        }
     }
     set_flash('success', $n . ' টি সংরক্ষণ করা হয়েছে।');
     redirect($selfUrl);
@@ -470,6 +482,11 @@ require __DIR__ . '/includes/layout-top.php';
                         <?php if ($isVideo): ?>
                             <span class="inline-block px-2 py-1 rounded-lg text-xs font-semibold bg-purple-100 text-purple-800">ভিডিও</span>
                             <span class="block text-xs text-gray-400 mt-1"><?= e($meta ? course_media_provider_label((string) $meta['provider']) : '—') ?></span>
+                            <?php if ($introReady && $meta): ?>
+                            <label class="flex items-center gap-1 text-xs font-semibold text-indigo-700 mt-1 cursor-pointer">
+                                <input type="radio" name="intro" value="<?= (int) $m['id'] ?>" <?= (int) ($m['is_intro'] ?? 0) === 1 ? 'checked' : '' ?>> 🎬 পরিচিতি
+                            </label>
+                            <?php endif; ?>
                         <?php else: ?>
                             <span class="inline-block px-2 py-1 rounded-lg text-xs font-semibold bg-green-100 text-green-800">ছবি</span>
                         <?php endif; ?>
@@ -491,6 +508,16 @@ require __DIR__ . '/includes/layout-top.php';
             </tbody>
         </table>
         </div>
+        <?php if ($introReady && array_filter($all, static fn($x) => ($x['kind'] ?? '') === 'video')): ?>
+        <div class="mt-3 text-sm text-gray-600 bg-indigo-50 border border-indigo-100 rounded-xl p-3">
+            🎬 <b>পরিচিতি ভিডিও</b> — যে ভিডিওতে "পরিচিতি" বাছবেন, সেটা বিস্তারিত পাতার একদম উপরে ছবির জায়গায় বড় ▶ বোতামসহ দেখাবে (ট্যাপ করলে তবেই চলবে)।
+            <label class="inline-flex items-center gap-1 ml-1 cursor-pointer font-semibold">
+                <input type="radio" name="intro" value="0" <?= array_filter($all, static fn($x) => (int) ($x['is_intro'] ?? 0) === 1) ? '' : 'checked' ?>> কোনোটাই নয় (শুধু ছবি)
+            </label>
+        </div>
+        <?php elseif ($ready && !$introReady && array_filter($all, static fn($x) => ($x['kind'] ?? '') === 'video')): ?>
+        <p class="mt-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2">🎬 পরিচিতি ভিডিও বাছতে আগে <code>database/migrate-media-intro.sql</code> চালাতে হবে (সেটিংস → সিস্টেম চেক)।</p>
+        <?php endif; ?>
         <div class="mt-4">
             <button type="submit" class="bg-indigo-600 text-white font-bold px-5 py-2.5 rounded-xl text-sm">ক্রম ও নাম সংরক্ষণ করুন</button>
         </div>

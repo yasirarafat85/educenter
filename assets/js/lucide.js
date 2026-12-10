@@ -1,5 +1,5 @@
 /**
- * @license lucide (subset: 160 icons — build/lucide-subset.js দিয়ে তৈরি, হাতে এডিট করবেন না) v0.469.0 - ISC
+ * @license lucide (subset: 163 icons — build/lucide-subset.js দিয়ে তৈরি, হাতে এডিট করবেন না) v0.469.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
@@ -848,6 +848,18 @@
     ]
   ];
 
+  const IdCard = [
+    "svg",
+    defaultAttributes,
+    [
+      ["path", { d: "M16 10h2" }],
+      ["path", { d: "M16 14h2" }],
+      ["path", { d: "M6.17 15a3 3 0 0 1 5.66 0" }],
+      ["circle", { cx: "9", cy: "11", r: "2" }],
+      ["rect", { x: "2", y: "5", width: "20", height: "14", rx: "2" }]
+    ]
+  ];
+
   const Image = [
     "svg",
     defaultAttributes,
@@ -1118,6 +1130,12 @@
       ["line", { x1: "8", x2: "16", y1: "21", y2: "21" }],
       ["line", { x1: "12", x2: "12", y1: "17", y2: "21" }]
     ]
+  ];
+
+  const Moon = [
+    "svg",
+    defaultAttributes,
+    [["path", { d: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" }]]
   ];
 
   const Option = [
@@ -1630,6 +1648,22 @@
     ]
   ];
 
+  const Sun = [
+    "svg",
+    defaultAttributes,
+    [
+      ["circle", { cx: "12", cy: "12", r: "4" }],
+      ["path", { d: "M12 2v2" }],
+      ["path", { d: "M12 20v2" }],
+      ["path", { d: "m4.93 4.93 1.41 1.41" }],
+      ["path", { d: "m17.66 17.66 1.41 1.41" }],
+      ["path", { d: "M2 12h2" }],
+      ["path", { d: "M20 12h2" }],
+      ["path", { d: "m6.34 17.66-1.41 1.41" }],
+      ["path", { d: "m19.07 4.93-1.41 1.41" }]
+    ]
+  ];
+
   const Table = [
     "svg",
     defaultAttributes,
@@ -2018,6 +2052,7 @@
     History: History,
     Home: House,
     Hourglass: Hourglass,
+    IdCard: IdCard,
     Image: Image,
     Images: Images,
     Import: Import,
@@ -2044,6 +2079,7 @@
     MessageSquareCode: MessageSquareCode,
     Minus: Minus,
     Monitor: Monitor,
+    Moon: Moon,
     Option: Option,
     Package: Package,
     PackageCheck: PackageCheck,
@@ -2085,6 +2121,7 @@
     Stethoscope: Stethoscope,
     Sticker: Sticker,
     StickyNote: StickyNote,
+    Sun: Sun,
     Table: Table,
     Target: Target,
     Text: Text,

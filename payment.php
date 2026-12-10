@@ -74,6 +74,7 @@ require __DIR__ . '/includes/payment-ui.php';
 
     <p class="text-center mt-5 text-xs text-gray-400">
         এখনো রেজিস্ট্রেশন করেননি? <a href="courses" class="hover:underline" style="color:rgb(var(--c-primary));">কোর্স দেখুন</a>
+        · রেফারেন্স নম্বর মনে নেই? <a href="my-registration" class="hover:underline" style="color:rgb(var(--c-primary));">🪪 আমার রেজিস্ট্রেশন</a>
     </p>
 </div>
 

@@ -79,6 +79,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'save') {
             $columns[$key] = course_deadline_sql($_POST[$key] ?? '');
             continue;
         }
+        // 'nullable' ড্রপডাউন (যেমন রিভিউয়ের course_id, FK) — খালি বা তালিকার বাইরের মান
+        // = NULL। 🔴 POST-এর মানে ভরসা নয়: শুধু অপশনের চাবি মানা হয় ('' দিলে FK-তে এরর হতো)।
+        if ($f['type'] === 'select' && !empty($f['nullable'])) {
+            $sv = trim((string) ($_POST[$key] ?? ''));
+            $columns[$key] = ($sv !== '' && array_key_exists($sv, $f['options'] ?? [])) ? $sv : null;
+            continue;
+        }
         $val = trim($_POST[$key] ?? '');
         if ($val === '' && isset($f['auto_from']) && isset($_POST[$f['auto_from']])) {
             $val = make_slug($_POST[$f['auto_from']], $id ?? 0);

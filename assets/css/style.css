@@ -1431,3 +1431,45 @@ a.pg-link:hover { background: rgb(var(--c-tint)); transform: translateY(-1px); }
     .cix-btn i, .cix-btn svg { width: 18px !important; height: 18px !important; }
     .cix-n { font-size: 11px; padding: 0 6px; }
 }
+
+/* 🎬 পরিচিতি ভিডিও (U3, ২০২৬-১২-১০) — ছবির জায়গায় থাম্বনেইল + ▶; ট্যাপে iframe বসে (render_intro_video) */
+.iv-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: .75rem; overflow: hidden;
+  background: #111; box-shadow: 0 10px 25px rgba(0,0,0,.15); cursor: pointer; }
+.iv-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.iv-wrap::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.55), rgba(0,0,0,.05) 55%); pointer-events: none; }
+.iv-play { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; z-index: 2;
+  border-radius: 50%; border: 0; background: rgb(var(--c-primary)); box-shadow: 0 0 0 8px rgba(255,255,255,.35), 0 8px 24px rgba(0,0,0,.35); cursor: pointer; }
+.iv-tri { display: block; width: 0; height: 0; margin-left: 30px; border-style: solid; border-width: 14px 0 14px 22px; border-color: transparent transparent transparent #fff; }
+.iv-tag { position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 2; color: #fff; font-weight: 700; font-size: 15px; line-height: 1.4; text-shadow: 0 1px 3px rgba(0,0,0,.6); overflow-wrap: anywhere; }
+.iv-wrap.iv-on { cursor: default; }
+.iv-wrap.iv-on .iv-thumb, .iv-wrap.iv-on .iv-play, .iv-wrap.iv-on .iv-tag, .iv-wrap.iv-on::after { display: none; }
+.iv-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; z-index: 3; }
+@media (hover: hover) { .iv-wrap:hover .iv-play { transform: scale(1.06); } }
+@media (prefers-reduced-motion: no-preference) { .iv-play { transition: transform .2s; } }
+@media print { .iv-wrap { display: none; } }
+
+/* 🌙 পাবলিক ডার্ক মোড (U6, ২০২৬-১২-১০) — `<html data-theme="dark">`, শুধু বোতামে বাছলে।
+   🔴 পুরো পাতা উল্টে দেওয়া হয় (invert + hue-rotate) — সাইটে শত শত হাতে লেখা সাদা রঙ আছে, আলাদা
+   আলাদা ওভাররাইড লিখলে কিছু না কিছু বাদ পড়ত। ছবি/ভিডিও/ফ্রেম আবার উল্টে আসল রঙে ফেরানো হয়।
+   🔴 কনফার্মেশন কার্ড (#confirmation-card) সবসময় সাদা — ওটার ছবি ডাউনলোড হয়।
+   🔴 root-এ filter দিলে position:fixed ভাঙে না (স্পেক অনুযায়ী root ব্যতিক্রম)।
+   নতুন কোনো "আসল রঙেই থাকবে" জিনিস (লোগো-বাক্স, ছবি-ব্যাকগ্রাউন্ড) হলে `.no-dark` দিন। */
+.hd-theme .th-sun, [data-theme-toggle] .th-sun { display: none; }
+html[data-theme="dark"] [data-theme-toggle] .th-sun { display: inline; }
+html[data-theme="dark"] [data-theme-toggle] .th-moon { display: none; }
+@media (max-width: 639px) { .hd-ic.hd-theme { display: none; } }
+html[data-theme="dark"] { filter: invert(1) hue-rotate(180deg); background: #fff; }
+html[data-theme="dark"] body { background: #eceef2; animation: none; }
+html[data-theme="dark"] img, html[data-theme="dark"] video, html[data-theme="dark"] iframe,
+html[data-theme="dark"] picture, html[data-theme="dark"] canvas,
+html[data-theme="dark"] .cm-shot, html[data-theme="dark"] .cm-thimg, html[data-theme="dark"] .iv-wrap,
+html[data-theme="dark"] footer.ft,
+html[data-theme="dark"] #confirmation-card, html[data-theme="dark"] .no-dark {
+    filter: invert(1) hue-rotate(180deg);
+}
+/* ভেতরে আবার উল্টালে দুইবার উল্টে যেত */
+html[data-theme="dark"] #confirmation-card img, html[data-theme="dark"] .no-dark img,
+html[data-theme="dark"] picture img, html[data-theme="dark"] .cm-shot img,
+html[data-theme="dark"] .iv-wrap img, html[data-theme="dark"] .iv-wrap iframe,
+html[data-theme="dark"] footer.ft img, html[data-theme="dark"] footer.ft iframe { filter: none; }
+@media print { html[data-theme="dark"], html[data-theme="dark"] * { filter: none !important; } }

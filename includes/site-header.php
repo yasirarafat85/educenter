@@ -89,6 +89,9 @@ $metaDescription = en_digits($metaDescription);
 <html lang="bn">
 <head>
     <meta charset="UTF-8">
+    <?php // 🌙 ডার্ক মোড (U6, ২০২৬-১২-১০) — শুধু বোতামে বাছলে, মনে রাখে localStorage['edu_theme'];
+          //    CSS আসার আগেই বসে যাতে সাদা ঝলক না দেখায়। ফোনের সেটিং দেখে নিজে বদলায় না (ইচ্ছাকৃত)। ?>
+    <script>try{if(localStorage.getItem('edu_theme')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= e($metaFullTitle) ?></title>
 
@@ -104,6 +107,8 @@ $metaDescription = en_digits($metaDescription);
     <meta name="theme-color" content="<?= e($metaThemeColor) ?>">
     <link rel="icon" href="<?= e($logoPath) ?>">
     <link rel="apple-touch-icon" href="<?= e($logoPath) ?>">
+    <?php // 📱 PWA (U7) — manifest.php + sw.js (শুধু "ইন্টারনেট নেই" পাতা ক্যাশ করে; অ্যাডমিনে sw নেই) ?>
+    <link rel="manifest" href="manifest">
 
     <!-- Open Graph (Facebook / WhatsApp শেয়ার প্রিভিউ) -->
     <meta property="og:type" content="website">
@@ -220,6 +225,11 @@ window.addEventListener('load',function(){var a=document.getElementsByTagName('i
                                   style="top:-4px;right:-4px;min-width:17px;height:17px;padding:0 4px;font-size:10px;line-height:1;background:rgb(var(--c-primary));"><?= (int) $cartN ?></span>
                         <?php endif; ?>
                     </a>
+                    <?php // 🌙 ডার্ক/লাইট — ৬৪০px+ হেডারে; ছোট ফোনে জায়গা নেই, তাই মোবাইল মেনুর ভেতরে (নিচে) ?>
+                    <button type="button" class="hd-ic hd-theme" data-theme-toggle aria-label="ডার্ক মোড চালু/বন্ধ" title="ডার্ক / লাইট মোড">
+                        <span class="th-moon"><i data-lucide="moon" class="w-5 h-5 text-gray-700"></i></span>
+                        <span class="th-sun"><i data-lucide="sun" class="w-5 h-5 text-gray-700"></i></span>
+                    </button>
                     <button id="mobile-menu-btn" class="lg:hidden hd-ic" aria-label="মেনু" aria-expanded="false" aria-controls="mobile-nav">
                         <i data-lucide="menu" class="w-5 h-5 text-gray-700"></i>
                     </button>
@@ -235,10 +245,28 @@ window.addEventListener('load',function(){var a=document.getElementsByTagName('i
                             <?php if ($mmActive): ?><span class="mm-now">● এখন</span><?php endif; ?>
                         </a>
                     <?php endforeach; ?>
+                    <?php /* 🪪 শুধু মোবাইল মেনুতে (উপরের মেনুতে জায়গা নেই) */ ?>
+                    <a href="my-registration" style="--mm-i: <?= count($navigation) ?>" class="mobile-menu-item relative flex flex-col sm:flex-row items-center space-y-1 sm:space-y-0 sm:space-x-2 px-3 py-3 rounded-xl transition-all font-medium text-sm <?= $activePage === 'my-registration' ? 'mm-on text-white' : '' ?>">
+                        <span class="mm-ic"><i data-lucide="id-card" class="w-4 h-4"></i></span>
+                        <span class="text-xs sm:text-sm">আমার রেজিস্ট্রেশন</span>
+                    </a>
+                    <button type="button" data-theme-toggle style="--mm-i: <?= count($navigation) + 1 ?>" class="mobile-menu-item relative flex flex-col sm:flex-row items-center space-y-1 sm:space-y-0 sm:space-x-2 px-3 py-3 rounded-xl transition-all font-medium text-sm">
+                        <span class="mm-ic"><span class="th-moon"><i data-lucide="moon" class="w-4 h-4"></i></span><span class="th-sun"><i data-lucide="sun" class="w-4 h-4"></i></span></span>
+                        <span class="text-xs sm:text-sm"><span class="th-moon">ডার্ক মোড</span><span class="th-sun">লাইট মোড</span></span>
+                    </button>
                 </div>
             </nav>
         </div>
     </header>
+    <script>
+    /* 🌙 ডার্ক মোড টগল — আলাদা ছোট ব্লক (ফুটারের বড় স্ক্রিপ্টে নয়) */
+    (function(){var r=document.documentElement;function set(d){if(d)r.setAttribute('data-theme','dark');else r.removeAttribute('data-theme');try{localStorage.setItem('edu_theme',d?'dark':'light');}catch(e){}}
+    var b=document.querySelectorAll('[data-theme-toggle]');for(var i=0;i<b.length;i++){b[i].addEventListener('click',function(){set(r.getAttribute('data-theme')!=='dark');});}})();
+    </script>
+    <script>
+    /* 📱 PWA — sw.js নিবন্ধন (শুধু পাবলিক সাইটে; অ্যাডমিন লেআউটে নেই) */
+    if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); }); }
+    </script>
 
     <main id="main-content" tabindex="-1" class="container mx-auto px-4 py-8">
         <div class="fade-in">

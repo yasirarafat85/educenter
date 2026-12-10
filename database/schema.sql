@@ -186,6 +186,7 @@ CREATE TABLE course_media (
     video_id   VARCHAR(100) NOT NULL DEFAULT '',       -- লিংক থেকে বের করা আইডি (এমবেড বানাতে লাগে)
     caption    VARCHAR(200) NOT NULL DEFAULT '',
     sort_order INT NOT NULL DEFAULT 0,
+    is_intro   TINYINT(1) NOT NULL DEFAULT 0,               -- 🎬 পরিচিতি ভিডিও (বিস্তারিত পাতার উপরে), migrate-media-intro.sql
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_cm_batch (batch_id, sort_order),
     INDEX idx_cm_owner (owner_type, owner_id, sort_order),

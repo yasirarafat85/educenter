@@ -14,6 +14,17 @@ function get_entities(): array
     //    না-পাওয়া ঘরে গিয়ে পাতাটাই ভাঙত।
     $ents = get_entities_raw();
     $hasHelper = function_exists('db_has_column');
+
+    // ⭐ রিভিউয়ের কোর্স-ড্রপডাউন — অপশন DB থেকে (ব্যর্থ হলে শুধু "নির্দিষ্ট কোর্স নয়")।
+    if (isset($ents['reviews']['fields']['course_id']) && function_exists('get_db')) {
+        try {
+            foreach (get_db()->query('SELECT id, title FROM courses ORDER BY sort_order ASC, id DESC')->fetchAll() as $cRow) {
+                $ents['reviews']['fields']['course_id']['options'][(string) (int) $cRow['id']] = (string) $cRow['title'];
+            }
+        } catch (Throwable $e) {
+            // টেবিল না থাকলে ড্রপডাউনে শুধু "নির্দিষ্ট নয়" — সেভে NULL যায়
+        }
+    }
     $optional = [
         'worksheets' => ['card_excerpt'],
         'products'   => ['card_excerpt'],
@@ -131,6 +142,11 @@ function get_entities_raw(): array
             'fields' => [
                 'student_name' => ['label' => 'শিক্ষার্থীর নাম', 'type' => 'text', 'required' => true],
                 'course_label' => ['label' => 'কোর্সের নাম (টেক্সট হিসেবে)', 'type' => 'text'],
+                // ⭐ U4 (২০২৬-১২-১০) — কলামটা schema-তে আগে থেকেই ছিল (FK→courses, SET NULL),
+                // শুধু ফর্মে ছিল না। অপশন get_entities() DB থেকে ভরে; খালি = NULL (সাধারণ রিভিউ)।
+                'course_id'    => ['label' => 'কোন কোর্সের রিভিউ? (ঐচ্ছিক)', 'type' => 'select', 'nullable' => true,
+                                   'options' => ['' => '— কোনো নির্দিষ্ট কোর্স নয় —'],
+                                   'help' => 'বেছে দিলে রিভিউটা ঐ কোর্সের বিস্তারিত পাতাতেও দেখাবে (কোর্সের সব ব্যাচে)।'],
                 'rating'       => ['label' => 'রেটিং (১-৫)', 'type' => 'number', 'default' => 5],
                 'comment'      => ['label' => 'মন্তব্য', 'type' => 'textarea'],
                 'image'        => ['label' => 'ছবি', 'type' => 'image'],
