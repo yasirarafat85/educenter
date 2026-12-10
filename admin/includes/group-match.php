@@ -239,6 +239,27 @@ function gm_parse_names(string $raw): array
     ];
 }
 
+/**
+ * বাক্সে দেখানোর জন্য পরিষ্কার লেখা — আবর্জনা লাইন ("Joined with invite link",
+ * "Added by you", ভাঙা বানানসহ) ও ফাঁকা লাইন বাদ, নামের সামনের জঞ্জাল ছাঁটা (২০২৬-১২-১০)।
+ * 🔴 নিয়ম একটাই জায়গায় — প্রতিটা লাইন `gm_parse_names()` দিয়েই বিচার হয়, আলাদা শর্ত নয়।
+ * 🔴 "পড়া যায়নি" লাইন রাখা হয় (অ্যাডমিন নিজে ঠিক করবেন), ক্রম ও ডুপ্লিকেট অক্ষত।
+ */
+function gm_clean_text(string $raw): string
+{
+    $raw = str_replace(["\r\n", "\r"], "\n", $raw);
+    $keep = [];
+    foreach (explode("\n", $raw) as $line) {
+        $p = gm_parse_names($line);
+        if ($p['names']) {
+            $keep[] = $p['names'][0]['name'];
+        } elseif ($p['unreadable']) {
+            $keep[] = $p['unreadable'][0];
+        }
+    }
+    return implode("\n", $keep);
+}
+
 // লাইনটা কি নাম নয় (UI-র লেখা / আবর্জনা)?
 function gm_is_noise(string $line): bool
 {

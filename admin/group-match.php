@@ -337,7 +337,7 @@ require __DIR__ . '/includes/layout-top.php';
 
         <?php
         // পুরনো রান খুলে থাকলে ঐ লেখাটাই বাক্সে বসে — "আবার মিলিয়ে দেখুন" এক ক্লিকে
-        $gmBoxText = $raw !== '' ? $raw : (string) ($viewRun['raw_names'] ?? '');
+        $gmBoxText = gm_clean_text($raw !== '' ? $raw : (string) ($viewRun['raw_names'] ?? ''));
         ?>
         <textarea name="names" id="gmNames" rows="9" placeholder="AyeSha Siddika&#10;Elora Parvin&#10;Israt Jahan"
                   class="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm" style="min-width:0"><?= e($gmBoxText) ?></textarea>
@@ -746,6 +746,58 @@ $noReg   = array_values(array_filter($showSnap['entries'], fn($x) => !$x['matche
     // যেখানে রঙ থেমে যায় সেখান থেকেই লেখা শুরু ধরা হয়।
     // 🔴 নিরাপত্তা: সর্বোচ্চ ২৫% পর্যন্ত কাটা যায়, আর স্পষ্ট সীমানা না পেলে কিছুই কাটে না
     //    (সাদাকালো/ছবিহীন স্ক্রিনশটে যেন নামই কেটে না যায়)।
+    // 🧹 OCR-এর পর আবর্জনা লাইন বাদ (২০২৬-১২-১০) — gm_is_fuzzy_noise()/gm_noise_equals()-এর
+    //    প্রতিধ্বনি; শব্দ-তালিকা ও সীমা PHP থেকেই আসে। চূড়ান্ত বিচার সার্ভারেই
+    //    (gm_parse_names), এটা শুধু বাক্সটা পরিষ্কার দেখানোর জন্য।
+    var GM_NW = <?= json_encode(gm_noise_words()) ?>, GM_NE = <?= json_encode(gm_noise_equals(), JSON_UNESCAPED_UNICODE) ?>;
+    var GM_MIN = <?= json_encode(GM_NOISE_WORD_MIN) ?>, GM_HITS = <?= (int) GM_NOISE_WORD_HITS ?>;
+    function gmLev(a, b) {
+        a = Array.from(a); b = Array.from(b);
+        var prev = [], i, j;
+        for (j = 0; j <= b.length; j++) prev[j] = j;
+        for (i = 1; i <= a.length; i++) {
+            var cur = [i];
+            for (j = 1; j <= b.length; j++) {
+                cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+            }
+            prev = cur;
+        }
+        return prev[b.length];
+    }
+    function gmNorm(s) {
+        return s.toLowerCase().replace(/[\p{P}\p{S}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+    }
+    function gmIsNoise(line) {
+        var n = gmNorm(line);
+        if (n === '') return true;
+        if (GM_NE.indexOf(n) !== -1) return true;
+        var toks = n.split(' ');
+        if (toks.length < 2) return false;
+        var hits = 0;
+        for (var k = 0; k < toks.length; k++) {
+            var t = toks[k];
+            if (Array.from(t).length < 3) continue;
+            for (var w = 0; w < GM_NW.length; w++) {
+                var len = Math.max(Array.from(t).length, GM_NW[w].length);
+                if (t === GM_NW[w] || 1 - gmLev(t, GM_NW[w]) / len >= GM_MIN) { hits++; break; }
+            }
+            if (hits >= GM_HITS) return true;
+        }
+        return false;
+    }
+    function gmClean(text) {
+        var keep = [], dropped = 0;
+        text.split(/\r?\n/).forEach(function (l) {
+            var t = l.trim();
+            if (t === '') return;
+            // সামনের ছবির জঞ্জাল ("YY Added by you") থাকলেও ধরতে শেষ ৪টা শব্দ ধরে দেখা
+            var tail = t.split(/\s+/).slice(-4).join(' ');
+            if (gmIsNoise(t) || gmIsNoise(tail)) { dropped++; return; }
+            keep.push(t);
+        });
+        return { text: keep.join('\n'), dropped: dropped };
+    }
+
     function avatarCut(x, w, h) {
         try {
             var d = x.getImageData(0, 0, w, h).data;
@@ -855,7 +907,12 @@ $noReg   = array_values(array_filter($showSnap['entries'], fn($x) => !$x['matche
                 if (text === '') {
                     say('কিছু পড়া গেল না — ছবিটা বড় করে আবার তুলুন, বা নাম পেস্ট করুন।');
                 } else {
-                    box.value = (box.value.trim() ? box.value.trim() + '\n' : '') + text;
+                    var cleaned = gmClean(text);
+                    box.value = (box.value.trim() ? box.value.trim() + '\n' : '') + cleaned.text;
+                    if (cleaned.dropped > 0) {
+                        say('✅ পড়া হয়েছে — ' + cleaned.dropped + ' টি অপ্রয়োজনীয় লাইন ("Joined with invite link" / "Added by you" ইত্যাদি) নিজে থেকে বাদ দেওয়া হয়েছে। লেখাটা একবার দেখে নিন।');
+                        return;
+                    }
                     say('✅ পড়া হয়েছে — লেখাটা একবার দেখে নিন, ভুল থাকলে ঠিক করুন।');
                 }
             });
