@@ -674,7 +674,7 @@ if (!$itemId) {
     // 🔴 নিছক দেখানো, কিছুই জোড়া/বদলানো হয় না। গণনা PHP-তে (`phone_last10()`)।
     $cpMulti = [];
     try {
-        $mq = $db->query("SELECT r.id, r.item_id, r.batch, r.phone, r.item_title FROM registrations r
+        $mq = $db->query("SELECT r.id, r.item_id, r.batch, r.phone, r.item_title, r.customer_name FROM registrations r
                           JOIN course_batches cb ON cb.id = r.item_id AND cb.hide_parcel = 0
                           WHERE r.type = 'course' AND r.status = 'confirmed' AND r.courier_active = 1");
         $byPh = [];
@@ -687,10 +687,19 @@ if (!$itemId) {
             $ph = phone_last10((string) $m['phone']);
             if ($ph === '' || count($byPh[$ph] ?? []) < 2) { continue; }
             $k = (int) $m['item_id'] . '|' . (string) $m['batch'];
-            $cpMulti[$k] = ($cpMulti[$k] ?? 0) + 1;
+            $others = $byPh[$ph];
+            unset($others[(int) $m['item_id']]);
+            $cpMulti[$k][] = ['id' => (int) $m['id'], 'name' => (string) $m['customer_name'], 'others' => array_values($others)];
         }
     } catch (\Throwable $e) { $cpMulti = []; }
     ?>
+    <style>
+        .cp-mlt > summary { list-style: none; display: inline-block; }
+        .cp-mlt > summary::-webkit-details-marker { display: none; }
+        .cp-mlt-list { margin: 6px 0 0; padding: 6px 8px; font-size: 12px; line-height: 1.6; max-width: 260px;
+            background: rgb(var(--c-surface, 255 255 255)); border: 1px solid #c7d2fe; border-radius: 10px; overflow-wrap: anywhere; }
+        .cp-mlt-list li + li { margin-top: 4px; padding-top: 4px; border-top: 1px dashed #e0e7ff; }
+    </style>
     <div class="max-w-4xl">
         <p class="text-sm text-gray-500 mb-4">যে কোর্স-ব্যাচের পার্সেল ম্যানেজ করবেন বেছে নিন — গ্রুপে যোগ, মাস অনুযায়ী পার্সেল প্রস্তুত+পাঠানো, প্রগ্রেস সব এক জায়গায়। <span class="text-gray-400">("পার্সেল হাইড" করা কোর্স এখানে আসে না।)</span></p>
         <?php if (!$batches): ?>
@@ -743,7 +752,8 @@ if (!$itemId) {
                         <?php $gmK = (int) $b['item_id'] . '|' . (string) $b['batch'];
                               $gmR = $cpGm[$gmK] ?? null;
                               $gmLink = 'group-match.php?b=' . rawurlencode($gmK) . ($gmR ? '&run=' . $gmR['id'] : '');
-                              $mlt = (int) ($cpMulti[$gmK] ?? 0); ?>
+                              $mltList = $cpMulti[$gmK] ?? [];
+                              $mlt = count($mltList); ?>
                         <td class="py-2.5 px-4"><div class="min-w-0 flex flex-col gap-1 items-start">
                             <?php if (!$gmR): ?>
                                 <a href="<?= e($gmLink) ?>" class="text-xs text-gray-400 hover:text-indigo-600">এখনো মেলানো হয়নি</a>
@@ -754,7 +764,15 @@ if (!$itemId) {
                                 <?php if ($gmR['noreg'] > 0): ?><span class="text-xs text-gray-500"><?= (int) $gmR['noreg'] ?> জন গ্রুপে, রেজিস্ট্রেশন পাইনি</span><?php endif; ?>
                                 <span class="text-xs text-gray-400" title="সর্বশেষ গ্রুপ মিলানো">🕘 <?= e(date('d M', strtotime($gmR['at']))) ?></span>
                             <?php endif; ?>
-                            <?php if ($mlt > 0): ?><span class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold" title="এই ব্যাচের <?= $mlt ?> জন অভিভাবকের (একই মোবাইল) আরও কোর্সে পার্সেল যায়">👪 <?= $mlt ?> জনের আরও কোর্স</span><?php endif; ?>
+                            <?php if ($mlt > 0): ?><details class="cp-mlt">
+                                <summary class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold cursor-pointer" title="এই ব্যাচের <?= $mlt ?> জন অভিভাবকের (একই মোবাইল) আরও কোর্সে পার্সেল যায় — চাপলে নাম দেখাবে">👪 <?= $mlt ?> জনের আরও কোর্স ▾</summary>
+                                <ul class="cp-mlt-list">
+                                <?php foreach ($mltList as $mi): ?>
+                                    <li><a href="student.php?reg=<?= (int) $mi['id'] ?>" target="_blank" rel="noopener" class="font-semibold text-indigo-700 hover:underline"><?= e($mi['name'] !== '' ? $mi['name'] : ('#' . $mi['id'])) ?></a>
+                                        <span class="text-gray-500">— আরও: <?= e(implode(', ', $mi['others'])) ?></span></li>
+                                <?php endforeach; ?>
+                                </ul>
+                            </details><?php endif; ?>
                         </div></td>
                         <td class="py-2.5 px-4"><div class="min-w-0 flex flex-col gap-1 items-start">
                             <a href="course-parcel.php?item_id=<?= (int) $b['item_id'] ?>" class="text-indigo-600 font-semibold inline-block py-1">ম্যানেজ করুন →</a>
