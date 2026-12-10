@@ -636,8 +636,62 @@ if (!$itemId) {
          GROUP BY r.item_id, r.item_title, r.batch, cb.total_parcels
          ORDER BY r.item_title, r.batch"
     )->fetchAll();
+
+    // 👥 প্রতি ব্যাচের সর্বশেষ "গ্রুপ মিলিয়ে দেখা" (২০২৬-১২-১০, ইউজারের চাওয়া)।
+    // 🔴 নিছক পড়া — group-match.php-এর সেভ করা স্ন্যাপশট (`group_match_runs`) থেকে, এখানে
+    //    কিছুই নতুন করে মেলানো হয় না। টেবিল না থাকলে try/catch-এ চুপচাপ বাদ।
+    // গণনা: missing = রেজিস্ট্রেশন আছে কিন্তু গ্রুপে পাইনি · near = শুধু কাছাকাছি নামে
+    //    (part/close) মিলেছে, নিশ্চিত নয় · noReg = গ্রুপে আছেন কিন্তু রেজিস্ট্রেশন পাইনি।
+    $cpGm = [];
+    try {
+        $gq = $db->query('SELECT id, item_id, batch, created_at, result_json FROM group_match_runs
+                          ORDER BY created_at DESC, id DESC LIMIT 500');
+        foreach ($gq->fetchAll() as $g) {
+            $k = (int) $g['item_id'] . '|' . (string) $g['batch'];
+            if (isset($cpGm[$k])) { continue; }
+            $snap = json_decode((string) $g['result_json'], true);
+            if (!is_array($snap)) { continue; }
+            $near = 0; $noReg = 0; $nearNames = [];
+            foreach ($snap['entries'] ?? [] as $en) {
+                $hows = array_map(fn($m) => (string) ($m['how'] ?? ''), $en['matches'] ?? []);
+                if (!$hows) { $noReg++; continue; }
+                if (!array_intersect($hows, ['fb', 'name'])) {
+                    $near++;
+                    if (count($nearNames) < 6) { $nearNames[] = (string) ($en['name'] ?? ''); }
+                }
+            }
+            $missNames = [];
+            foreach (array_slice($snap['missing'] ?? [], 0, 6) as $ms) { $missNames[] = (string) ($ms['name'] ?? ''); }
+            $cpGm[$k] = [
+                'id' => (int) $g['id'], 'at' => (string) $g['created_at'],
+                'missing' => count($snap['missing'] ?? []), 'near' => $near, 'noreg' => $noReg,
+                'miss_names' => $missNames, 'near_names' => $nearNames,
+            ];
+        }
+    } catch (\Throwable $e) { $cpGm = []; }
+
+    // 👪 এক অভিভাবকের একাধিক কোর্স (পার্সেল যায় এমন, confirmed) — ফোনের শেষ ১০ অঙ্ক ধরে।
+    // 🔴 নিছক দেখানো, কিছুই জোড়া/বদলানো হয় না। গণনা PHP-তে (`phone_last10()`)।
+    $cpMulti = [];
+    try {
+        $mq = $db->query("SELECT r.id, r.item_id, r.batch, r.phone, r.item_title FROM registrations r
+                          JOIN course_batches cb ON cb.id = r.item_id AND cb.hide_parcel = 0
+                          WHERE r.type = 'course' AND r.status = 'confirmed' AND r.courier_active = 1");
+        $byPh = [];
+        $mRows = $mq->fetchAll();
+        foreach ($mRows as $m) {
+            $ph = phone_last10((string) $m['phone']);
+            if ($ph !== '') { $byPh[$ph][(int) $m['item_id']] = (string) $m['item_title']; }
+        }
+        foreach ($mRows as $m) {
+            $ph = phone_last10((string) $m['phone']);
+            if ($ph === '' || count($byPh[$ph] ?? []) < 2) { continue; }
+            $k = (int) $m['item_id'] . '|' . (string) $m['batch'];
+            $cpMulti[$k] = ($cpMulti[$k] ?? 0) + 1;
+        }
+    } catch (\Throwable $e) { $cpMulti = []; }
     ?>
-    <div class="max-w-3xl">
+    <div class="max-w-4xl">
         <p class="text-sm text-gray-500 mb-4">যে কোর্স-ব্যাচের পার্সেল ম্যানেজ করবেন বেছে নিন — গ্রুপে যোগ, মাস অনুযায়ী পার্সেল প্রস্তুত+পাঠানো, প্রগ্রেস সব এক জায়গায়। <span class="text-gray-400">("পার্সেল হাইড" করা কোর্স এখানে আসে না।)</span></p>
         <?php if (!$batches): ?>
             <div class="bg-white rounded-2xl shadow empty-state"><div class="empty-ic"><i data-lucide="package" class="w-8 h-8"></i></div>পার্সেল যায় এমন কোনো confirmed কোর্স রেজিস্ট্রেশন নেই।</div>
@@ -670,7 +724,7 @@ if (!$itemId) {
             <div class="bg-white rounded-2xl shadow overflow-x-auto"><table class="w-full text-sm mcard">
                 <thead><tr class="text-left text-gray-500 border-b bg-gray-50">
                     <th class="py-3 px-4">কোর্স</th><th class="py-3 px-4">ব্যাচ</th><th class="py-3 px-4">শিক্ষার্থী</th>
-                    <th class="py-3 px-4">মোট মাস</th><th class="py-3 px-4">পাঠানো</th><th class="py-3 px-4">বাকি</th><th class="py-3 px-4">অ্যাকশন</th>
+                    <th class="py-3 px-4">মোট মাস</th><th class="py-3 px-4">পাঠানো</th><th class="py-3 px-4">বাকি</th><th class="py-3 px-4">গ্রুপ মিল</th><th class="py-3 px-4">অ্যাকশন</th>
                 </tr></thead>
                 <tbody>
                 <?php foreach ($batches as $b):
@@ -686,7 +740,27 @@ if (!$itemId) {
                         <td class="py-2.5 px-4"><?php if ($cpLeft < 0): ?><span class="text-gray-300" title="মোট কয়বার পার্সেল যাবে সেটা সেট করা হয়নি">—</span>
                             <?php elseif ($cpLeft === 0): ?><span class="text-green-700 font-semibold">✓ সব হয়ে গেছে</span>
                             <?php else: ?><span class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold" title="<?= (int) $b['act_cnt'] ?> জন × <?= (int) $b['total_parcels'] ?> মাস = <?= (int) $slots ?> টি পার্সেলের মধ্যে <?= (int) $cpLeft ?> টি এখনো যায়নি">📦 <?= (int) $cpLeft ?> টি বাকি</span><?php endif; ?></td>
-                        <td class="py-2.5 px-4"><a href="course-parcel.php?item_id=<?= (int) $b['item_id'] ?>" class="text-indigo-600 font-semibold inline-block py-1">ম্যানেজ করুন →</a></td>
+                        <?php $gmK = (int) $b['item_id'] . '|' . (string) $b['batch'];
+                              $gmR = $cpGm[$gmK] ?? null;
+                              $gmLink = 'group-match.php?b=' . rawurlencode($gmK) . ($gmR ? '&run=' . $gmR['id'] : '');
+                              $mlt = (int) ($cpMulti[$gmK] ?? 0); ?>
+                        <td class="py-2.5 px-4"><div class="min-w-0 flex flex-col gap-1 items-start">
+                            <?php if (!$gmR): ?>
+                                <a href="<?= e($gmLink) ?>" class="text-xs text-gray-400 hover:text-indigo-600">এখনো মেলানো হয়নি</a>
+                            <?php else: ?>
+                                <?php if ($gmR['missing'] > 0): ?><a href="<?= e($gmLink) ?>" class="px-2 py-0.5 rounded-lg bg-red-50 text-red-700 text-xs font-bold" title="গ্রুপে পাইনি: <?= e(implode(', ', $gmR['miss_names'])) ?><?= $gmR['missing'] > 6 ? ' …' : '' ?>">👥 <?= (int) $gmR['missing'] ?> জন গ্রুপে নেই</a>
+                                <?php else: ?><span class="text-xs text-green-700 font-semibold">✓ সবাই গ্রুপে</span><?php endif; ?>
+                                <?php if ($gmR['near'] > 0): ?><a href="<?= e($gmLink) ?>" class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 text-xs font-semibold" title="কাছাকাছি নাম (যাচাই করে নিন): <?= e(implode(', ', $gmR['near_names'])) ?><?= $gmR['near'] > 6 ? ' …' : '' ?>">≈ <?= (int) $gmR['near'] ?> টি কাছাকাছি নাম</a><?php endif; ?>
+                                <?php if ($gmR['noreg'] > 0): ?><span class="text-xs text-gray-500"><?= (int) $gmR['noreg'] ?> জন গ্রুপে, রেজিস্ট্রেশন পাইনি</span><?php endif; ?>
+                                <span class="text-xs text-gray-400" title="সর্বশেষ গ্রুপ মিলানো">🕘 <?= e(date('d M', strtotime($gmR['at']))) ?></span>
+                            <?php endif; ?>
+                            <?php if ($mlt > 0): ?><span class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold" title="এই ব্যাচের <?= $mlt ?> জন অভিভাবকের (একই মোবাইল) আরও কোর্সে পার্সেল যায়">👪 <?= $mlt ?> জনের আরও কোর্স</span><?php endif; ?>
+                        </div></td>
+                        <td class="py-2.5 px-4"><div class="min-w-0 flex flex-col gap-1 items-start">
+                            <a href="course-parcel.php?item_id=<?= (int) $b['item_id'] ?>" class="text-indigo-600 font-semibold inline-block py-1">ম্যানেজ করুন →</a>
+                            <a href="parcel-labels.php?item_id=<?= (int) $b['item_id'] ?>" class="text-xs text-gray-600 hover:text-indigo-600 font-semibold">🖨️ পার্সেল লেবেল</a>
+                            <a href="<?= e($gmLink) ?>" class="text-xs text-gray-600 hover:text-indigo-600 font-semibold">👥 গ্রুপ মিলিয়ে দেখুন</a>
+                        </div></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
