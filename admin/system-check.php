@@ -19,6 +19,7 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/nav.php';
 require_once __DIR__ . '/includes/schema-check.php';
 require_once __DIR__ . '/includes/php-check.php';
+require_once __DIR__ . '/includes/parcel-draft.php'; // 🤖 মাসিক অটো খসড়ার শেষ চালানো (A6)
 admin_require_login();
 
 $db        = get_db();
@@ -159,6 +160,18 @@ $phpTone = [
             </p>
         </div>
     <?php endif; ?>
+</div>
+
+<?php // 🤖 মাসিক পার্সেলের অটো খসড়া (A6) — শেষ কবে চলেছে; নিছক পড়া
+$pdLast = pd_last_run();
+$pdOld  = $pdLast && (time() - (int) strtotime((string) $pdLast['at'])) > 3 * 86400; ?>
+<div class="<?= $pdLast && !$pdOld ? 'bg-green-50 border-green-200 text-green-800' : 'bg-amber-50 border-amber-200 text-amber-800' ?> border rounded-2xl p-4 mb-6 text-sm">
+    <p class="font-bold mb-1">📦 মাসিক পার্সেলের অটো খসড়া</p>
+    <p><?= $pdLast ? e(pd_last_run_text($pdLast)) : 'এখনো একবারও চলেনি।' ?>
+       <?= $pdOld ? ' — ৩ দিনের বেশি আগে; cron বন্ধ হয়ে থাকতে পারে।' : '' ?></p>
+    <p class="text-xs mt-2 text-gray-600">cPanel → <b>Cron Jobs</b> → Once Per Day → Command:<br>
+        <code class="break-all">/usr/local/bin/php <?= e(dirname(__DIR__) . '/cron/monthly-parcels.php') ?></code><br>
+        🔴 শুধু খসড়া বানায় — কুরিয়ারে কিছুই পাঠায় না।</p>
 </div>
 
 <?php if (!$dirReady): ?>

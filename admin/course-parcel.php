@@ -13,6 +13,7 @@ require_once __DIR__ . '/includes/payments.php'; // 🔑 টাকার খা�
 require_once __DIR__ . '/includes/expense-sync.php'; // 💸 ছাড়/মাফ → খরচের বই
 require_once __DIR__ . '/includes/income-sync.php';  // 📒 খাতা বসানোর পর আয় মেলানো (ensure-ledger)
 require_once __DIR__ . '/includes/finance-link.php'; // 📊 হেডারের "এই ব্যাচের আয়/ব্যয়" লিংকের গার্ড
+require_once __DIR__ . '/includes/parcel-draft.php'; // 🤖 মাসিক অটো খসড়া (A6) — cron-এর সাথে একই ফাংশন
 admin_require_login();
 
 $db = get_db();
@@ -277,6 +278,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             set_flash('error', 'খাতা বসানো যায়নি — database/migrate-payment-ledger.sql চালানো হয়নি।');
         }
         redirect(cp_back_url($_POST['return_url'] ?? null, cp_url($itemId, $month)));
+
+    } elseif ($action === 'auto-drafts') {
+        /* 🤖 cron যা করে ঠিক তাই, এখনই (A6) — শুধু **খসড়া** বসে, কুরিয়ারে কিছুই যায় না।
+         * 🔴 cron ও এই বোতাম একটাই ফাংশন (`pd_make_drafts()`), নিয়ম দুই জায়গায় নেই। */
+        try {
+            $res = pd_make_drafts($db, $itemId);
+            pd_log_result($res, 'manual');
+            set_flash('success', $res['made'] > 0
+                ? '🤖 ' . $res['made'] . ' টি খসড়া বানানো হয়েছে (' . $res['batches'] . ' টি ব্যাচে) — কুরিয়ারে কিছুই পাঠানো হয়নি।'
+                : 'নতুন খসড়া বানানোর কিছু নেই — যাদের দরকার তাদের সারি আগে থেকেই আছে।');
+        } catch (Throwable $ex) {
+            set_flash('error', 'খসড়া বানানো যায়নি: ' . $ex->getMessage());
+        }
+        redirect(cp_url($itemId, $month));
 
     } elseif ($action === 'parcels') {
         $n = max(0, min(60, (int) ($_POST['total_parcels'] ?? 0)));
@@ -643,6 +658,15 @@ if (!$itemId) {
                     <b>প্রথম যে মাসে কাজ বাকি</b> সেটাই খুলবে।
                 </div>
             <?php endif; ?>
+            <?php $pdLast = pd_last_run(); ?>
+            <div class="mb-3 px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-100 text-sm text-gray-700 flex flex-wrap items-center gap-2">
+                <span class="min-w-0"><?= $pdLast ? e(pd_last_run_text($pdLast)) : '🤖 মাসিক অটো খসড়া এখনো একবারও চলেনি — cPanel-এ cron বসান, অথবা পাশের বোতাম চাপুন।' ?></span>
+                <form method="post" action="course-parcel.php" class="ml-auto"
+                      onsubmit="return confirmSubmit(this, 'প্রতিটা ব্যাচের প্রথম যে মাসে পার্সেল বাকি, সেই মাসে যাদের এখনো কিছু বসানো নেই তাদের খসড়া বানানো হবে। কুরিয়ারে কিছুই পাঠানো হবে না, আগে থেকে থাকা কিছু বদলাবে না।', 'খসড়া বানাবেন?')">
+                    <?= csrf_field() ?><input type="hidden" name="action" value="auto-drafts">
+                    <button type="submit" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold">🤖 এখনই খসড়া বানান</button>
+                </form>
+            </div>
             <div class="bg-white rounded-2xl shadow overflow-x-auto"><table class="w-full text-sm mcard">
                 <thead><tr class="text-left text-gray-500 border-b bg-gray-50">
                     <th class="py-3 px-4">কোর্স</th><th class="py-3 px-4">ব্যাচ</th><th class="py-3 px-4">শিক্ষার্থী</th>
@@ -1023,6 +1047,13 @@ main .cp-tabbar{overflow-x:auto !important;-webkit-overflow-scrolling:touch}
                 </div>
             <?php endif; ?>
             <p id="cpCardNote" class="text-xs text-gray-500 mt-1 hidden"></p>
+            <?php // 🔄 অটো/আগের খসড়ার অঙ্ক পুরনো হয়ে গেলে (পরে টাকা এসেছে) — JS মেপে দেখায়।
+                  // 🔴 শুধু কার্ডের ঘর বদলায়, কিছুই সেভ হয় না; অ্যাডমিন নিচের "সেভ" চাপলে তবেই জমা।
+                  // 🔴 ফর্মের বাইরে, `type="button"` — Enter/ক্লিকে কখনো সাবমিট নয়। ?>
+            <div id="cpStaleBar" class="hidden mt-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800">
+                <span id="cpStaleText"></span>
+                <button type="button" id="cpStaleBtn" class="ml-1 mt-1 px-3 py-1 rounded-lg bg-amber-600 text-white text-xs font-semibold">🔄 অঙ্ক নতুন করে বসান</button>
+            </div>
         </div>
 
         <form method="post" id="roundForm" action="course-parcel.php">
@@ -1566,6 +1597,33 @@ main .cp-tabbar{overflow-x:auto !important;-webkit-overflow-scrolling:touch}
   var d1=document.getElementById('draftBtn'); if(d1){ d1.addEventListener('click',function(){ doSubmit('draft'); }); }
   var s1=document.getElementById('sendBtn'); if(s1){ s1.addEventListener('click',function(){ doSubmit('send'); }); }
   form.addEventListener('input',refresh); form.addEventListener('change',refresh); refresh();
+  // 🔄 সেভ করা খসড়ার অঙ্ক এখনকার হিসাবের (খাতা + এলাকা) সাথে না মিললে জানানো — কিছুই নিজে বদলায় না
+  (function(){
+    var bar=document.getElementById('cpStaleBar'), txt=document.getElementById('cpStaleText'), btn=document.getElementById('cpStaleBtn');
+    if(!bar){ return; }
+    function stale(){
+      var list=[];
+      document.querySelectorAll('.stu').forEach(function(el){
+        if(el.getAttribute('data-sent')==='1'){ return; }
+        var d=el.querySelector('.decision'), m=el.querySelector('.manual'), a=el.querySelector('.amt'), av=el.querySelector('.autoval');
+        if(!d||!m||!a||!av||d.value!=='go'||m.value!=='1'){ return; }
+        if(Math.round(+a.value||0)!==Math.round(+av.textContent||0)){ list.push(el); }
+      });
+      return list;
+    }
+    var first=stale();
+    if(first.length){
+      txt.textContent='⚠️ '+first.length+' টি খসড়ার অঙ্ক এখনকার হিসাবের (খাতার বাকি + ডেলিভারি) সাথে মিলছে না — হয়তো পরে টাকা এসেছে বা অঙ্ক হাতে লেখা।';
+      bar.classList.remove('hidden');
+    }
+    btn.addEventListener('click',function(){
+      var list=stale(), n=list.length;
+      list.forEach(function(el){ el.querySelector('.manual').value=''; });
+      refresh();
+      txt.textContent=n ? ('✓ '+n+' টি কার্ডে অঙ্ক নতুন করে বসানো হলো — জমা করতে নিচের "সেভ" চাপুন। (হাতে ইচ্ছে করে লেখা অঙ্ক থাকলে আবার লিখে দিন।)') : 'সব অঙ্ক আগে থেকেই মিলছে।';
+      btn.classList.add('hidden');
+    });
+  })();
 })();
 </script>
 
