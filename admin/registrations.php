@@ -1633,6 +1633,7 @@ function reg_more_panel(array $row, int $colspan, string $returnUrl = ''): void
                 </div>
                 <div class="mt-3">
                     <a href="<?= e($viewHref) ?>" class="text-indigo-600 font-semibold text-sm">সম্পূর্ণ বিস্তারিত পাতায় যান →</a>
+                    <a href="student.php?reg=<?= $rid ?>" class="text-indigo-600 font-semibold text-sm ml-3">👤 পরিবারের সব তথ্য →</a>
                 </div>
             </div>
         </td>
@@ -2669,6 +2670,7 @@ require __DIR__ . '/includes/layout-top.php';
       //    (registrations.php/course-data.php ছাড়া কিছু মানে না), আর `#reg-<id>` নোঙরে
       //    ঠিক ঐ সারিতেই নামে। ?>
 <a href="<?= e(reg_anchor_url(safe_return_url($_GET['return'] ?? null, 'registrations.php'), (int) $viewRow['id'])) ?>" class="inline-block text-gray-500 text-sm">← তালিকায় ফিরে যান</a>
+<a href="student.php?reg=<?= (int) $viewRow['id'] ?>" class="inline-block text-indigo-600 text-sm font-semibold ml-3">👤 এই পরিবারের সব তথ্য এক পাতায় →</a>
             <form method="post" action="registrations.php?action=delete" onsubmit="return confirmSubmit(this, 'এই রেজিস্ট্রেশন/অর্ডারটি আর্কাইভে সরাতে চান? আয়ের এন্ট্রি ও কুরিয়ার ব্যাচ সহ পুরোটা আর্কাইভে যাবে — পরে আর্কাইভ পেজ থেকে ফিরিয়ে আনা যাবে।', 'আর্কাইভ নিশ্চিতকরণ');">
                 <?= csrf_field() ?>
                 <input type="hidden" name="id" value="<?= $viewRow['id'] ?>">

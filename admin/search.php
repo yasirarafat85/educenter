@@ -193,6 +193,9 @@ require __DIR__ . '/includes/layout-top.php';
     <div class="empty-state mt-4"><div class="empty-ic"><i data-lucide="search-x"></i></div>
         <p>"<?= e($q) ?>" — কোথাও কিছু পাওয়া যায়নি।</p></div>
 <?php else: ?>
+    <?php if (strlen(phone_last10($q)) === 10): ?>
+    <a href="student.php?phone=<?= rawurlencode($q) ?>" class="mt-3 flex items-center gap-2 bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-xl px-4 py-3 font-semibold">👤 এই নম্বরের সব তথ্য এক পাতায় দেখুন →</a>
+    <?php endif; ?>
     <p class="text-sm text-gray-500 mt-3">"<?= e($q) ?>" — মোট <?= (int) $total ?>টি মিল<?= $total >= GS_LIMIT ? ' (প্রতি অংশে সর্বোচ্চ ' . GS_LIMIT . 'টি)' : '' ?>।</p>
     <?php foreach ($sections as $sec): if (!$sec['items']) continue; ?>
     <div class="gs-sec">
