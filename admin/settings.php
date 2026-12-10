@@ -159,6 +159,10 @@ $groups = [
         'about_feature3_text'  => ['label' => 'বিশেষত্ব ৩ — বিবরণ', 'type' => 'textarea'],
     ],
     'Google লগইন (অভিভাবক অ্যাকাউন্ট)' => [
+        'user_auto_approve'    => ['label' => '👪 অভিভাবক অ্যাকাউন্ট নিজে থেকে চালু হবে?', 'type' => 'select', 'options' => [
+            ''  => '⛔ না — আমি নিজে approve করব (ডিফল্ট)',
+            '1' => '✅ হ্যাঁ — কনফার্মড অর্ডার আর শিশুর জন্ম তারিখ দুটোই মিললে',
+        ], 'help' => 'চালু থাকলে: সাইনআপের সময় ফোনটা কোনো কনফার্মড (বা পাঠানো/পৌঁছেছে) অর্ডারের হলে **আর** দেওয়া শিশুর জন্ম তারিখ ঐ অর্ডারের সাথে হুবহু মিললে অ্যাকাউন্ট সাথে সাথে চালু হয়। বাকি সবাই (পেন্ডিং অর্ডার, জন্ম তারিখ মেলেনি/দেননি, Google দিয়ে সাইনআপ) আগের মতোই আপনার অপেক্ষায় থাকেন। তালিকায় এমন অ্যাকাউন্টে "🤖 অটো" লেখা থাকে, আপনি যেকোনো সময় ব্লক করতে পারেন।'],
         'google_client_id'     => ['label' => 'Google Client ID', 'type' => 'text', 'help' => 'Google Cloud → Clients থেকে (শেষে .apps.googleusercontent.com)। দুটোই বসালে অভিভাবক লগইন/সাইনআপে "Google দিয়ে লগইন" বাটন আসবে।'],
         'google_client_secret' => ['label' => 'Google Client Secret', 'type' => 'text', 'help' => 'GOCSPX-... — গোপন, শুধু এখানে (DB-তে) রাখুন। Redirect URI Google-এ বসাতে হবে: https://shishurmedhabikash.com/account-google-callback'],
     ],

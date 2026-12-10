@@ -83,5 +83,12 @@ if ($verifyDob !== null && db_has_column($db, 'users', 'verify_dob')) {
 form_record_submit($db, $ip);
 unset($_SESSION['account_signup_old']);
 
+// 👪 অটো-approve (A7) — সুইচ চালু + কনফার্মড অর্ডার + জন্ম তারিখ হুবহু মিললে তবেই।
+// 🔴 না মিললে আগের হুবহু একই বার্তা (মিল/অমিল ফাঁস নয়)।
+if (user_auto_approve_try($db, $phone, $verifyDob)) {
+    set_flash('success', 'অ্যাকাউন্ট চালু হয়েছে! এখন মোবাইল নাম্বার ও পাসওয়ার্ড দিয়ে লগইন করুন।');
+    redirect('account-login');
+}
+
 set_flash('success', 'অ্যাকাউন্ট তৈরি হয়েছে! অ্যাডমিন যাচাই করে approve করলে আপনি লগইন করতে পারবেন।');
 redirect('account-login');

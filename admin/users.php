@@ -258,6 +258,10 @@ require __DIR__ . '/includes/layout-top.php';
                 <td class="py-2.5 px-4">
                     <div class="min-w-0">
                     <span class="text-xs font-bold px-2.5 py-1 rounded-lg <?= $sc ?>"><?= e($sl) ?></span>
+                    <?php // 🤖 নিজে থেকে চালু (A7) — approved_by = 0 চিহ্ন
+                          if ($u['status'] === 'approved' && isset($u['approved_by']) && $u['approved_by'] !== null && (int) $u['approved_by'] === 0): ?>
+                        <span class="block text-xs font-semibold mt-1 text-indigo-600" title="জন্ম তারিখ ও কনফার্মড অর্ডার মিলে যাওয়ায় নিজে থেকে চালু হয়েছে">🤖 অটো</span>
+                    <?php endif; ?>
                     <?php // 🪪 signup-এ দেওয়া শিশুর জন্ম তারিখ রেজিস্ট্রেশনের সাথে মিলেছে কিনা (শুধু approve-এর আগে দরকার)
                           $dobV = ''; $approveWarn = null;
                           if ($hasVerifyDob && $u['status'] !== 'approved') {

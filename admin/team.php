@@ -121,7 +121,7 @@ $renderCapRow = function (string $key, string $label, array $current) use ($capL
     foreach ($capLabels as $cap => $clabel) {
         $checked = in_array($cap, $current, true) ? 'checked' : '';
         $h .= '<label class="inline-flex items-center gap-1.5 text-sm cursor-pointer">'
-            . '<input type="checkbox" name="perms[' . e($key) . '][]" value="' . e($cap) . '" ' . $checked . '> ' . e($clabel) . '</label>';
+            . '<input type="checkbox" data-cap="' . e($cap) . '" name="perms[' . e($key) . '][]" value="' . e($cap) . '" ' . $checked . '> ' . e($clabel) . '</label>';
     }
     $h .= '</div></div>';
     return $h;
@@ -169,13 +169,34 @@ $renderCapGrid = function (array $currentMap) use ($sections, $renderCapRow): st
     }
     return '<div class="perm-grid space-y-1">'
         . '<div class="flex flex-wrap gap-2 mb-2">'
-        . '<button type="button" class="perm-all text-xs font-bold text-green-700 bg-green-50 border border-green-200 px-3 py-1.5 rounded-lg">✓ সম্পূর্ণ অ্যাক্সেস দিন</button>'
+        . '<button type="button" class="perm-preset text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-3 py-1.5 rounded-lg" data-preset="view">👁 শুধু দেখা</button>'
+        . '<button type="button" class="perm-preset text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-3 py-1.5 rounded-lg" data-preset="edit">✏️ দেখা + সম্পাদনা</button>'
+        . '<button type="button" class="perm-all text-xs font-bold text-green-700 bg-green-50 border border-green-200 px-3 py-1.5 rounded-lg">✓ সব</button>'
         . '<button type="button" class="perm-none text-xs font-bold text-gray-600 bg-gray-50 border border-gray-200 px-3 py-1.5 rounded-lg">সব বাদ</button>'
         . '</div>'
+        . '<p class="text-xs text-gray-500 mb-1">বোতাম শুধু নিচের টিকগুলো বসায় (নির্দিষ্ট স্টাফ-কাজ ছোঁয় না) — সংরক্ষণ বোতাম চাপলে তবেই কার্যকর হবে।</p>'
         . $taskHtml
         . $section('কনটেন্ট (প্রতিটা আলাদা)', $content)
         . $section('অন্যান্য অংশ', $others)
         . '</div>';
+};
+
+// 🧾 এক লাইনের সারকথা (অডিট A9) — "অর্ডার: দেখা+এডিট · কুরিয়ার: দেখা"; ভাঁজ-করা গ্রিডের মাথায়
+$permSummary = function (array $map) use ($sections, $capLabels): string {
+    $parts = [];
+    foreach ($sections as $key => $label) {
+        $caps = array_values(array_intersect(array_keys($capLabels), $map[$key] ?? []));
+        if ($caps) {
+            $short = ['view' => 'দেখা', 'edit' => 'এডিট', 'delete' => 'ডিলিট'];
+            $parts[] = $label . ': ' . implode('+', array_map(fn ($c) => $short[$c] ?? $capLabels[$c], $caps));
+        }
+    }
+    foreach (admin_staff_tasks() as $tk => $t) {
+        if (in_array('do', $map['task:' . $tk] ?? [], true)) {
+            $parts[] = '🧩 ' . $t['label'];
+        }
+    }
+    return $parts ? implode(' · ', $parts) : 'কোনো অনুমতি দেওয়া নেই';
 };
 ?>
 <div class="max-w-3xl space-y-6">
@@ -259,7 +280,14 @@ $renderCapGrid = function (array $currentMap) use ($sections, $renderCapRow): st
                             <label class="block text-xs font-semibold text-gray-500 mb-1">পুরো নাম</label>
                             <input type="text" name="full_name" value="<?= e($m['full_name']) ?>" class="w-full border rounded-xl px-3 py-2">
                         </div>
-                        <?= $renderCapGrid($mCaps) ?>
+                        <details class="team-perm border rounded-xl">
+                            <summary class="cursor-pointer px-3 py-2 text-sm">
+                                <span class="font-semibold text-gray-700">🔐 অনুমতি</span>
+                                <span class="block text-xs text-gray-500 mt-0.5" style="overflow-wrap:anywhere"><?= e($permSummary($mCaps)) ?></span>
+                                <span class="block text-xs text-indigo-600 font-semibold mt-0.5">বদলাতে চাপুন ▾</span>
+                            </summary>
+                            <div class="px-3 pb-3"><?= $renderCapGrid($mCaps) ?></div>
+                        </details>
                         <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2 rounded-xl text-sm">অনুমতি সংরক্ষণ</button>
                     </form>
 
@@ -304,6 +332,13 @@ document.addEventListener('click', function (e) {
         if (i) { i.type = (i.type === 'password') ? 'text' : 'password';
             eye.innerHTML = '<i data-lucide="' + (i.type === 'password' ? 'eye' : 'eye-off') + '" class="w-4 h-4"></i>';
             if (window.lucide) lucide.createIcons(); }
+        return;
+    }
+    var pre = e.target.closest ? e.target.closest('.perm-preset') : null;
+    if (pre) {
+        // 🔴 শুধু সেকশনের টিক (data-cap), স্টাফ-কাজ নয়; সংরক্ষণ হাতে
+        var keep = pre.getAttribute('data-preset') === 'edit' ? ['view', 'edit'] : ['view'];
+        pre.closest('.perm-grid').querySelectorAll('input[data-cap]').forEach(function (c) { c.checked = keep.indexOf(c.getAttribute('data-cap')) !== -1; });
         return;
     }
     var all = e.target.closest ? e.target.closest('.perm-all') : null;

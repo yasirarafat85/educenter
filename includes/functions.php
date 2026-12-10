@@ -848,6 +848,37 @@ function signup_dob_verdict(?string $given, array $regDobs): string
     return isset($known[$given]) ? 'match' : 'mismatch';
 }
 
+/**
+ * 👪 অভিভাবক অ্যাকাউন্ট অটো-approve (অডিট A7, ২০২৬-১২-১০)
+ * সুইচ settings `user_auto_approve` === '1' (ডিফল্ট বন্ধ)। দুটো শর্তই লাগে:
+ *   (১) এই ফোনে অন্তত একটা confirmed/shipped/delivered রেজিস্ট্রেশন,
+ *   (২) দেওয়া জন্ম তারিখ ঐ কনফার্মড রেজিস্ট্রেশনগুলোর কোনোটার সাথে হুবহু মেলে।
+ * 🔴 শুধু এইমাত্র বসানো `pending` সারি ছোঁয় (blocked/rejected কখনো নয়)। approved_by = 0
+ *    (অ্যাডমিনের id ১ থেকে শুরু, তাই ০ = "🤖 অটো" চিহ্ন; FK নেই)। মিল না হলে কিছুই বলা হয় না।
+ * ফেরে true = এখনই চালু হলো।
+ */
+function user_auto_approve_try(PDO $db, string $phone, ?string $dob): bool
+{
+    if ((string) get_setting('user_auto_approve') !== '1' || $dob === null || $dob === '') {
+        return false;
+    }
+    try {
+        $st = $db->prepare("SELECT date_of_birth FROM registrations
+                            WHERE phone = :p AND status IN ('confirmed','shipped','delivered')");
+        $st->execute(['p' => $phone]);
+        $dobs = $st->fetchAll(PDO::FETCH_COLUMN);
+        if (!$dobs || signup_dob_verdict($dob, $dobs) !== 'match') {
+            return false;
+        }
+        $up = $db->prepare("UPDATE users SET status = 'approved', approved_at = NOW(), approved_by = 0
+                            WHERE phone = :p AND status = 'pending'");
+        $up->execute(['p' => $phone]);
+        return $up->rowCount() > 0;
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
 
 
 // কোর্স/ওয়ার্কশিট/প্রোডাক্ট কার্ড রেন্ডার — courses.php, worksheets.php, products.php, index.php এ ব্যবহার হয়
