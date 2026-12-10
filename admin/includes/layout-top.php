@@ -367,6 +367,21 @@ function nav_active(string $file, string $currentFile, string $entity = '', stri
     .skin-btn:hover { color: rgb(var(--c-text)); }
     .skin-btn.on { background: rgb(var(--c-primary)); color: #fff; }
 
+    /* ── 🎨 হেডারের "চেহারা" বোতাম (২০২৬-১২-১০, অডিট A2) ── */
+    .hd-look { position: relative; }
+    .hd-look > summary { list-style: none; }
+    .hd-look > summary::-webkit-details-marker { display: none; }
+    .hd-look-btn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; padding: 6px 10px; border-radius: 999px;
+                   font-size: 13px; font-weight: 700; color: rgb(var(--c-text-muted)); background: rgb(var(--c-primary) / .08); user-select: none; }
+    .hd-look-btn:hover, .hd-look[open] > .hd-look-btn { color: rgb(var(--c-text)); background: rgb(var(--c-primary) / .16); }
+    .hd-look-sw { width: 14px; height: 14px; border-radius: 50%; background: rgb(var(--c-primary)); box-shadow: 0 0 0 2px rgb(var(--c-surface)); }
+    .hd-look-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: 290px; padding: 12px;
+                   background: rgb(var(--c-surface)); border: 1px solid rgb(var(--c-border)); border-radius: 14px; box-shadow: 0 14px 34px rgba(0,0,0,.18); }
+    .hd-look-t { font-size: 12px; font-weight: 800; color: rgb(var(--c-text-muted)); margin: 0 0 6px; }
+    .hd-look-t ~ .hd-look-t { margin-top: 12px; }
+    .hd-look-pop .theme-picker { flex-wrap: wrap; }
+    .hd-look-h { margin-top: 10px; font-size: 11.5px; line-height: 1.5; color: rgb(var(--c-text-muted)); }
+
     /* ── থিম পিকার ── */
     .theme-picker { display: flex; align-items: center; gap: 6px; }
     .theme-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; transition: transform .1s, border-color .15s; }
@@ -746,12 +761,18 @@ window.addEventListener('load',function(){var a=document.getElementsByTagName('i
             <div class="flex items-center gap-2 flex-shrink-0">
             <div class="hidden sm:flex items-center gap-3 flex-shrink-0">
                 <!-- থিম পিকার — রঙের বিন্দুতে ক্লিক করলে পুরো প্যানেলের থিম বদলায় (localStorage এ সেভ হয়) -->
-<?php // 🎨 চেহারা পিকার — `[data-skin-picker]` দিয়ে চিহ্নিত, দুটো ইনস্ট্যান্স layout-bottom-এর JS একসাথে সিঙ্কে রাখে ?>
+<?php // 🎨 চেহারা ও রঙ — একটা "🎨 চেহারা" বোতামের ভেতরে (২০২৬-১২-১০, অডিট A2)। পিকার দুটো আগের মতোই
+      //    `[data-skin-picker]`/`[data-theme-picker]` — layout-bottom-এর JS অপরিবর্তিত; খোলা/বন্ধ নিচের ছোট স্ক্রিপ্টে। ?>
+                <details class="hd-look no-print">
+                <summary class="hd-look-btn" title="চেহারা ও রঙ বদলান"><span class="hd-look-sw" aria-hidden="true"></span>চেহারা<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></summary>
+                <div class="hd-look-pop">
+                <div class="hd-look-t">চেহারা</div>
                 <div class="skin-picker" data-skin-picker title="চেহারা বেছে নিন">
                     <button type="button" class="skin-btn" data-skin-id="classic" title="আজকের চেহারা — ছায়া, গোল কোণ, গ্রেডিয়েন্ট">ক্লাসিক</button>
                     <button type="button" class="skin-btn" data-skin-id="flat"    title="সমতল — ছায়া নেই, একরঙা বোতাম, পড়তে সহজ">শান্ত</button>
                     <button type="button" class="skin-btn" data-skin-id="compact" title="ঘন — এক পর্দায় বেশি সারি">ঘন</button>
                 </div>
+                <div class="hd-look-t">রঙ</div>
                 <div class="theme-picker" id="admin-theme-picker" data-theme-picker title="থিম বেছে নিন">
                     <button type="button" class="theme-dot" data-theme-id="indigo"  style="background:#4F46E5" title="Indigo" aria-label="রঙ: Indigo"></button>
                     <button type="button" class="theme-dot" data-theme-id="emerald" style="background:#059669" title="Emerald" aria-label="রঙ: Emerald"></button>
@@ -763,6 +784,9 @@ window.addEventListener('load',function(){var a=document.getElementsByTagName('i
                     <button type="button" class="theme-dot" data-theme-id="teal"     style="background:#2DD4BF" title="Teal (dark)" aria-label="রঙ: Teal (dark)"></button>
                     <button type="button" class="theme-dot" data-theme-id="carbon"   style="background:#F59E0B" title="Carbon (dark)" aria-label="রঙ: Carbon (dark)"></button>
                 </div>
+                <div class="hd-look-h">বাম পাশে আলো, ডান পাশে অন্ধকার রঙ। এই ব্রাউজারে মনে থাকে।</div>
+                </div>
+                </details>
                 <span class="adm-hname text-sm text-gray-600 hidden sm:inline"><?= e(current_admin_name()) ?></span>
             </div>
             <?php // 🚪 উপরেও লগআউট (২০২৬-১২-০৭, ইউজারের চাওয়া) — সাইডবারের একই POST + CSRF ফর্ম, ফোনেও দেখায় ?>

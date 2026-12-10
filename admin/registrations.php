@@ -1991,6 +1991,24 @@ function reg_pay_panel(PDO $db, array $row, array $ledger, string $returnUrl, in
 require __DIR__ . '/includes/layout-top.php';
 ?>
 <style>
+    /* 📱 অর্ডারের কার্ড ফোনে কমপ্যাক্ট (২০২৬-১২-১০, অডিট A1) — নাম উপরে শিরোনাম, তারপর স্ট্যাটাস ও টাকা,
+       তারিখ/তথ্য/অ্যাকশন/গ্রুপ/আয় দুইটা করে পাশাপাশি, খালি "—" ঘর লুকানো। ক্লাসগুলো নিচের
+       স্ক্রিপ্ট বসায় (`.mc-*`) — JS না চললে আগের কার্ডই। 🔴 শুধু মূল সারি `tr[id^=reg-]`;
+       ড্রয়ারের সারি (hidden) ছোঁয়া হয় না। ডেস্কটপ টেবিল অপরিবর্তিত। */
+    @media screen and (max-width: 767px) {
+        main table.reg-list > tbody > tr.mc-on { display: flex; flex-wrap: wrap; padding: 6px 12px 8px; }
+        main table.reg-list > tbody > tr.mc-on[hidden] { display: none; }
+        main table.reg-list > tbody > tr.mc-on > td { flex: 1 1 100%; order: 5; padding: 6px 0; }
+        main table.reg-list > tbody > tr.mc-on > td.mc-head { order: 0; display: block; text-align: left; padding: 6px 0 8px; border-top: 0 !important; }
+        main table.reg-list > tbody > tr.mc-on > td.mc-head::before { content: none; }
+        main table.reg-list > tbody > tr.mc-on > td.mc-status { order: 2; }
+        main table.reg-list > tbody > tr.mc-on > td.mc-money { order: 3; }
+        main table.reg-list > tbody > tr.mc-on > td.mc-item { order: 1; }
+        main table.reg-list > tbody > tr.mc-on > td.mc-half { flex: 1 1 46%; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; text-align: left; order: 6; }
+        main table.reg-list > tbody > tr.mc-on > td.mc-half::before { font-size: 11.5px; font-weight: 700; }
+        main table.reg-list > tbody > tr.mc-on > td.mc-empty { display: none; }
+    }
+
     /* 💰 খাতার প্যানেল কমপ্যাক্ট অবস্থায় (ধাপ ৪) — প্রাপ্য/ছাড়/⊘ বাদ/✕ লুকানো থাকে।
        🔴 `display:none` ইচ্ছাকৃত, `disabled` নয় — ইনপুটগুলো তবু সাবমিট হয়; নাহলে সেভ করলে
        pay_save_rows() ঐ সারিগুলোর প্রাপ্য/ছাড় হারিয়ে ফেলত। */
@@ -2298,7 +2316,7 @@ require __DIR__ . '/includes/layout-top.php';
     <?php endif; ?>
 
     <div class="bg-white rounded-2xl shadow overflow-x-auto">
-        <table class="w-full text-sm">
+        <table class="reg-list w-full text-sm">
             <?php if ($filterType === 'course'): ?>
             <!-- কোর্স: ১০ কলাম (আগে ১৬ ছিল) — নাম/ফোন/ঠিকানা এক ঘরে, আইটেম+ব্যাচ এক ঘরে,
                  আর জন্ম তারিখ/ফেসবুক/বাবার মোবাইল/রিসিভার তথ্য "ℹ️ তথ্য" ড্রয়ারে (২০২৬-০৯-২৩) -->
@@ -3074,4 +3092,29 @@ require __DIR__ . '/includes/layout-top.php';
     })();
 </script>
 
+<script>
+/* 📱 অডিট A1 — অর্ডারের কার্ডে ভূমিকা-ক্লাস বসানো (CSS শুধু ফোনে কাজে লাগায়)। আলাদা ব্লক। */
+(function () {
+    var t = document.querySelector('main table.reg-list');
+    if (!t) return;
+    var ths = Array.prototype.map.call(t.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+    var half = ['তারিখ', 'তথ্য', 'অ্যাকশন', 'গ্রুপ', 'আয়'];
+    t.querySelectorAll('tbody > tr[id^="reg-"]').forEach(function (tr) {
+        var idx = 0;
+        Array.prototype.forEach.call(tr.children, function (td, i) {
+            if (td.tagName !== 'TD') return;
+            var lab = ths[idx] || '';
+            idx += (parseInt(td.getAttribute('colspan'), 10) || 1);
+            if (i === 0) { td.classList.add('mc-head'); return; }
+            if (lab === 'স্ট্যাটাস') td.classList.add('mc-status');
+            else if (lab === 'টাকা') td.classList.add('mc-money');
+            else if (lab.indexOf('আইটেম') === 0) td.classList.add('mc-item');
+            else if (half.indexOf(lab) >= 0) td.classList.add('mc-half');
+            var txt = td.textContent.replace(/\s+/g, '');
+            if ((txt === '' || txt === '—' || txt === '-') && !td.querySelector('input,select,button,a,form')) td.classList.add('mc-empty');
+        });
+        tr.classList.add('mc-on');
+    });
+})();
+</script>
 <?php require __DIR__ . '/includes/layout-bottom.php'; ?>
