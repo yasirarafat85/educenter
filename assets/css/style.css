@@ -1392,3 +1392,42 @@ a.pg-link:hover { background: rgb(var(--c-tint)); transform: translateY(-1px); }
    ⚠️ অ্যাডমিন প্যানেল এই ফাইল লোড করে না, তাই সেখানে কিছু বদলায় না। */
 .text-indigo-600 { color: rgb(var(--c-deep)); }
 .text-indigo-500 { color: rgb(var(--c-primary)); }
+
+/* 📱 ফোনে ছোট কার্ড ও হোমপেজের উপরের অংশ (২০২৬-১২-১০, অডিট U1+U2) — শুধু ছোট পর্দায়,
+   ডেস্কটপ অপরিবর্তিত। 🔴 `screen and` রাখুন (ছাপার সময় কাগজের মাপে এগুলো বসত না যেন)।
+   🔴 সুবিধার বাড়তি সারি `display:none` (DOM-এ থাকে, বিস্তারিত পাতায় সবগুলো আছে)। */
+.cc-fmore { display: none; }
+@media screen and (max-width: 639px) {
+    .cc-img { aspect-ratio: 16 / 9 !important; }
+    .cc-body { padding: 14px 16px 16px !important; }
+    .cc-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 10px !important; }
+    .cc-feats { margin-bottom: 12px !important; }
+    .cc-feats > li + li { margin-top: 6px !important; }
+    .cc-feats > .cc-fx { display: none !important; }
+    .cc-fmore { display: block; font-size: 13px; font-weight: 700; padding-left: 24px; }
+    .cc-fmore a { text-decoration: underline; }
+
+    .hero-main { padding-top: 26px !important; padding-bottom: 24px !important; border-radius: 22px !important; }
+    .hero-main .eyebrow-badge { margin-bottom: 10px; font-size: 12px; padding: 4px 12px; }
+    .hero-h1 { font-size: 28px !important; margin-bottom: 8px !important; line-height: 1.35 !important; }
+    .hero-sub { font-size: 15px !important; margin-bottom: 16px !important; line-height: 1.6 !important; }
+    .hb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 460px; }
+    .hb-btn { flex-direction: column; gap: 2px; min-height: 64px; padding: 8px 6px; font-size: 14px; border-radius: 12px; text-align: center; }
+    .hb-btn i, .hb-btn svg { width: 18px !important; height: 18px !important; }
+    .hb-n { font-size: 12px; padding: 0 8px; }
+    .hb-fbwrap { margin-top: 10px; }
+    .hb-fb { min-height: 40px; padding: 6px 14px; font-size: 14px; }
+    /* হিরোর নিচের "সেরা মানের কোর্স" শিরোনাম ও বয়সের বাক্স — প্রথম কোর্স দ্রুত দেখাতে */
+    .home-head { margin-bottom: 18px !important; }
+    .home-head .eyebrow-badge { margin-bottom: 8px; }
+    .home-head h2 { font-size: 24px !important; margin-bottom: 6px !important; }
+    .home-head p { font-size: 15px !important; }
+    .home-head > div { margin-top: 12px !important; }
+    .age-bar .age-hint { font-size: 12px; line-height: 1.5; }
+    /* কোর্স পাতার উপরের সারাংশ — তিনটা বড় বোতাম এক সারিতে ছোট করে */
+    .cix { padding: 10px; margin-bottom: 20px; }
+    .cix-btns { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+    .cix-btn { flex-direction: column; gap: 2px; min-height: 60px; padding: 8px 4px; font-size: 13px; border-radius: 12px; text-align: center; }
+    .cix-btn i, .cix-btn svg { width: 18px !important; height: 18px !important; }
+    .cix-n { font-size: 11px; padding: 0 6px; }
+}

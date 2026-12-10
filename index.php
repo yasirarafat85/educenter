@@ -72,7 +72,7 @@ require __DIR__ . '/includes/site-header.php';
 ?>
 
 <div class="space-y-12 sm:space-y-20">
-    <section class="relative text-center gradient-bg text-white py-14 sm:py-20 rounded-3xl shadow-2xl overflow-hidden">
+    <section class="hero-main relative text-center gradient-bg text-white py-14 sm:py-20 rounded-3xl shadow-2xl overflow-hidden">
         <div class="absolute inset-0 bg-black/10"></div>
         <div class="hero-blob w-72 h-72 -top-20 -right-16"></div>
         <div class="hero-blob w-72 h-72 -bottom-24 -left-20"></div>
@@ -80,8 +80,8 @@ require __DIR__ . '/includes/site-header.php';
             <span class="eyebrow-badge on-dark">
                 <i data-lucide="graduation-cap" class="w-4 h-4"></i> বিশ্বস্ত শিক্ষা প্ল্যাটফর্ম
             </span>
-            <h1 class="text-4xl sm:text-6xl font-black mb-6 hero-text leading-tight">শিক্ষার নতুন দিগন্ত</h1>
-            <p class="text-lg sm:text-2xl mb-6 max-w-3xl mx-auto font-light leading-relaxed opacity-95">আমাদের সাথে যুক্ত হয়ে পেয়ে যান উন্নতমানের শিক্ষা এবং দক্ষতা উন্নয়নের সুযোগ</p>
+            <h1 class="hero-h1 text-4xl sm:text-6xl font-black mb-6 hero-text leading-tight">শিক্ষার নতুন দিগন্ত</h1>
+            <p class="hero-sub text-lg sm:text-2xl mb-6 max-w-3xl mx-auto font-light leading-relaxed opacity-95">আমাদের সাথে যুক্ত হয়ে পেয়ে যান উন্নতমানের শিক্ষা এবং দক্ষতা উন্নয়নের সুযোগ</p>
             <?php // 🧭 হিরোর চারটা বোতাম (২০২৬-১১-২০) — কোর্স পাতার .cix বোতামের ধাঁচে, একটু চিকন; স্টাইল .hb-* (style.css)। ?>
             <?php $loggedIn = !empty($_SESSION['user_id']); ?>
             <div class="hb-grid">
@@ -121,7 +121,7 @@ require __DIR__ . '/includes/site-header.php';
     <?php endif; ?>
 
     <section>
-        <div class="text-center mb-14 sm:mb-16 section-heading">
+        <div class="text-center mb-14 sm:mb-16 section-heading home-head">
             <span class="eyebrow-badge">
                 <i data-lucide="flame" class="w-4 h-4"></i> জনপ্রিয় কোর্স
             </span>

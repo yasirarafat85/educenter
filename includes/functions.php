@@ -1542,6 +1542,8 @@ function render_countdown_html(array $item, string $type = 'course', string $siz
         . '</div>';
 }
 
+const CC_FEAT_MOBILE = 3;
+
 function render_item_card(array $item, string $type): string
 {
     [$grad, $solid, $tint, $deep, $border] = item_accent($type);
@@ -1585,11 +1587,16 @@ function render_item_card(array $item, string $type): string
         $fs->execute(['id' => $id]);
         $features = array_column($fs->fetchAll(), 'feature_text');
     }
+    // 📱 ফোনে প্রথম CC_FEAT_MOBILE টা সুবিধাই দেখায় (২০২৬-১২-১০, অডিট U1) — বাকিগুলো `.cc-fx`
+    //    (শুধু ছোট পর্দায় লুকানো, CSS-এ), আর নিচে "+N আরও সুবিধা" লিংক। ডেস্কটপ অপরিবর্তিত।
     $featureList = '';
-    foreach ($features as $f) {
-        $featureList .= '<li class="flex items-start gap-2 text-sm text-gray-600"><svg viewBox="0 0 24 24" fill="none" stroke="' . $solid . '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 mt-0.5 flex-shrink-0"><polyline points="20 6 9 17 4 12"/></svg><span>' . e($f) . '</span></li>';
+    foreach ($features as $fi => $f) {
+        $featureList .= '<li class="' . ($fi >= CC_FEAT_MOBILE ? 'cc-fx ' : '') . 'flex items-start gap-2 text-sm text-gray-600"><svg viewBox="0 0 24 24" fill="none" stroke="' . $solid . '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 mt-0.5 flex-shrink-0"><polyline points="20 6 9 17 4 12"/></svg><span>' . e($f) . '</span></li>';
     }
-    $featuresHtml = $featureList ? '<ul class="space-y-2 mb-5">' . $featureList . '</ul>' : '';
+    if (count($features) > CC_FEAT_MOBILE) {
+        $featureList .= '<li class="cc-fmore"><a href="' . e(item_url($item, $type)) . '" style="color:' . $deep . '">+' . (count($features) - CC_FEAT_MOBILE) . ' আরও সুবিধা — বিস্তারিত দেখুন</a></li>';
+    }
+    $featuresHtml = $featureList ? '<ul class="cc-feats space-y-2 mb-5">' . $featureList . '</ul>' : '';
 
     $registrationClosed = $type === 'course' && !course_reg_open($item);
     $actionLabel = $registrationClosed ? 'রেজিস্ট্রেশন বন্ধ' : ($type === 'course' ? 'রেজিস্ট্রেশন করুন' : 'অর্ডার করুন');
@@ -1672,16 +1679,16 @@ function render_item_card(array $item, string $type): string
     <div class="pricing-card bg-white rounded-2xl shadow-lg overflow-hidden flex flex-col h-full" style="border:2px solid ' . $border . ';">
         <div class="relative">
             <a href="' . e(item_url($item, $type)) . '" class="cc-imglink">
-                <img src="' . e($image) . '" alt="' . e($item['title']) . '" class="w-full object-cover bg-white" style="aspect-ratio:4/3;" loading="lazy">
+                <img src="' . e($image) . '" alt="' . e($item['title']) . '" class="cc-img w-full object-cover bg-white" style="aspect-ratio:4/3;" loading="lazy">
             </a>
             ' . $closedBadge . '
         </div>
-        <div class="p-5 sm:p-6 flex flex-col flex-1">
+        <div class="cc-body p-5 sm:p-6 flex flex-col flex-1">
             <div class="flex items-center gap-2 flex-wrap mb-1.5">
                 <h3 class="text-lg font-black text-gray-900 leading-snug"><a href="' . e(item_url($item, $type)) . '" class="cc-titlelink">' . e($item['title']) . '</a></h3>
                 ' . $openBadge . '
             </div>
-            <p class="text-gray-500 text-sm mb-3 leading-relaxed">' . e($cardText) . '</p>
+            <p class="cc-desc text-gray-500 text-sm mb-3 leading-relaxed">' . e($cardText) . '</p>
             ' . ($meta ? '<div class="flex flex-wrap gap-1.5 mb-4">' . $meta . '</div>' : '') . '
             ' . $featuresHtml . '
             <div class="mt-auto pt-2">
