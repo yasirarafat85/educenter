@@ -323,6 +323,14 @@ function nav_active(string $file, string $currentFile, string $entity = '', stri
     }
 
     /* ── লিস্ট সার্চ (মোবাইলে অনেক আইটেমের মধ্যে দ্রুত খুঁজে বের করতে) ── */
+    /* 🔎 হেডারের "সব জায়গায় খুঁজুন" (অডিট A3) */
+    .hd-srch { display: none; position: relative; }
+    .hd-srch > i, .hd-srch > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; color: rgb(var(--c-text-muted)); }
+    .hd-srch input { width: 210px; padding: 7px 10px 7px 32px; border: 1px solid rgb(var(--c-border)); border-radius: 10px; background: rgb(var(--c-surface)); color: rgb(var(--c-text)); font-size: 14px; }
+    .hd-srch input:focus { outline: none; border-color: rgb(var(--c-primary)); box-shadow: 0 0 0 3px rgb(var(--c-primary) / .15); }
+    .hd-srch-ic { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 10px; color: rgb(var(--c-text-muted)); }
+    .hd-srch-ic:hover { background: rgb(var(--c-surface-2)); color: rgb(var(--c-primary)); }
+    @media (min-width: 1024px) { .hd-srch { display: block; } .hd-srch-ic { display: none; } }
     .list-search-wrap { position: relative; }
     /* 🔴 `> svg`-ও দরকার — `lucide.createIcons()` `<i data-lucide>`-কে `<svg>` বানিয়ে ফেলে,
        তাই শুধু `> i` লিখলে আইকনটা absolute হতো না আর ইনপুটের **উপরে** আলাদা লাইনে বসত
@@ -759,6 +767,13 @@ window.addEventListener('load',function(){var a=document.getElementsByTagName('i
             <!-- মোবাইলে (sm এর নিচে) পুরো ডান ক্লাস্টার (থিম পিকার + নাম) লুকানো — নাহলে ৮টা রঙের ডট
                  হেডারের জায়গা নিয়ে পেজ টাইটেল চাপা দিত। থিম বদলানো ট্যাবলেট/ডেস্কটপে (sm+) থাকবে। -->
             <div class="flex items-center gap-2 flex-shrink-0">
+<?php // 🔎 সব জায়গায় খোঁজা (অডিট A3) — বড় পর্দায় বাক্স, ছোট পর্দায় শুধু আইকন-লিংক ?>
+            <form method="get" action="search.php" class="hd-srch no-print" role="search">
+                <i data-lucide="search" class="w-4 h-4"></i>
+                <input type="search" name="q" placeholder="নম্বর বা নাম খুঁজুন…" aria-label="সব জায়গায় খুঁজুন"
+                       value="<?= $currentFile === 'search.php' ? e(trim((string) ($_GET['q'] ?? ''))) : '' ?>">
+            </form>
+            <a href="search.php" class="hd-srch-ic adm-tap no-print" title="সব জায়গায় খুঁজুন" aria-label="সব জায়গায় খুঁজুন"><i data-lucide="search" class="w-5 h-5"></i></a>
             <div class="hidden sm:flex items-center gap-3 flex-shrink-0">
                 <!-- থিম পিকার — রঙের বিন্দুতে ক্লিক করলে পুরো প্যানেলের থিম বদলায় (localStorage এ সেভ হয়) -->
 <?php // 🎨 চেহারা ও রঙ — একটা "🎨 চেহারা" বোতামের ভেতরে (২০২৬-১২-১০, অডিট A2)। পিকার দুটো আগের মতোই

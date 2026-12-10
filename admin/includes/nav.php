@@ -304,6 +304,7 @@ function admin_nav_alias(string $file): string
     }
     $map = [
         'course-batches.php'      => 'manage:courses',
+        'search.php'              => 'index',
         'courier-note-assign.php' => 'course-parcel',
         'send-to-courier.php'     => 'courier',
         'account-preview.php'     => 'users',

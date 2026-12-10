@@ -22,6 +22,7 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/nav.php';
 require_once __DIR__ . '/includes/payments.php';
+require_once __DIR__ . '/includes/due-reminder.php'; // 💬 বাকির WhatsApp তাগাদা (অডিট A5)
 admin_require_login();
 
 $db        = get_db();
@@ -328,6 +329,7 @@ $currentUrl = mw_url($itemId, $selMonth);
                 <td class="py-3 px-4" data-label="">
                     <a href="<?= e('registrations.php?action=view&id=' . $rid . '&return=' . rawurlencode($currentUrl)) ?>"
                        class="text-indigo-600 text-sm font-semibold inline-block py-1 whitespace-nowrap">বিস্তারিত →</a>
+                    <?= due_reminder_link_html($r, $rows) ?>
                 </td>
             </tr>
         <?php endforeach; ?>

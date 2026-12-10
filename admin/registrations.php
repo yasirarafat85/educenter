@@ -6,6 +6,7 @@ require_once __DIR__ . '/includes/payments.php';
 // আয়ের হিসাব (INCOME_STATUSES / pay_write_income / sync_income_for_status) — শেয়ার্ড,
 // কারণ "আয় মেলানো" পেজ (income-fix.php) হুবহু এই নিয়মেই আয় বসায়
 require_once __DIR__ . '/includes/income-sync.php';
+require_once __DIR__ . '/includes/due-reminder.php'; // 💬 বাকির WhatsApp তাগাদা (অডিট A5)
 require_once __DIR__ . '/includes/tasks.php'; // 📌 করণীয় ব্যাজ/লিংক (task_feature_ready)
 require_once __DIR__ . '/../includes/bd-districts.php';
 admin_require_login();
@@ -1716,7 +1717,7 @@ function reg_group_cell(array $row, string $currentListUrl): void
 // ── 💰 টাকার অবস্থা (তালিকার সরু কলাম) — ক্লিকে নিচের খাতা-প্যানেল খোলে/বন্ধ হয়।
 // কলাম বাড়ানোর বদলে প্যানেল নিচে খোলার কারণ: কোর্স-লেআউটে এমনিতেই ১৬ কলাম, ইনপুট-ভরা
 // চওড়া ঘর যোগ করলে ডেস্কটপেও টেবিল কেটে যাচ্ছিল (২০২৬-০৯-২২, ইউজারের স্ক্রিনশট)।
-function reg_pay_cell(array $row, array $summary): void
+function reg_pay_cell(array $row, array $summary, array $ledger = []): void
 {
     // 🧩 টাকার হিসাব সংবেদনশীল — শুধু পুরো অর্ডার-এডিট থাকলে দেখায়
     if (empty($GLOBALS['reg_full_edit'])) {
@@ -1727,6 +1728,8 @@ function reg_pay_cell(array $row, array $summary): void
     <button type="button" class="text-left whitespace-nowrap" onclick="togglePayPanel(<?= (int) $row['id'] ?>)" title="টাকার খাতা খুলুন/বন্ধ করুন">
         <?= pay_status_chip($summary) ?><span class="text-[10px] text-indigo-600 font-semibold"> ▾</span>
     </button>
+    <?php // 💬 বাকি থাকলে এক-ট্যাপ WhatsApp তাগাদা (অডিট A5) — নিছক লিংক, কিছুই সেভ হয় না ?>
+    <?php if (($wa = due_reminder_link_html($row, $ledger)) !== ''): ?><div><?= $wa ?></div><?php endif; ?>
     <?php
 }
 
@@ -2345,7 +2348,7 @@ require __DIR__ . '/includes/layout-top.php';
                     <td class="py-2.5 px-4"><?php reg_fb_cell($row); ?></td>
                     <td class="py-2.5 px-4"><?php reg_status_cell($row, $statusLabels, $currentListUrl); ?></td>
                     <td class="py-2.5 px-4"><?php reg_group_cell($row, $currentListUrl); ?></td>
-                    <td class="py-2.5 px-4"><?php reg_pay_cell($row, pay_summary($ledgerByReg[$row['id']] ?? [])); ?></td>
+                    <td class="py-2.5 px-4"><?php reg_pay_cell($row, pay_summary($ledgerByReg[$row['id']] ?? []), $ledgerByReg[$row['id']] ?? []); ?></td>
                     <td class="py-2.5 px-4"><?php reg_income_cell($row); ?></td>
                     <td class="py-2.5 px-4"><?php reg_date_cell($row); ?></td>
                     <td class="py-2.5 px-4"><?php reg_more_cell($row); ?></td>
@@ -2378,7 +2381,7 @@ require __DIR__ . '/includes/layout-top.php';
                     <td class="py-2.5 px-4"><?php reg_person_cell($row); ?></td>
                     <td class="py-2.5 px-4"><?php reg_item_cell($row); ?></td>
                     <td class="py-2.5 px-4"><?php reg_status_cell($row, $statusLabels, $currentListUrl); ?></td>
-                    <td class="py-2.5 px-4"><?php reg_pay_cell($row, pay_summary($ledgerByReg[$row['id']] ?? [])); ?></td>
+                    <td class="py-2.5 px-4"><?php reg_pay_cell($row, pay_summary($ledgerByReg[$row['id']] ?? []), $ledgerByReg[$row['id']] ?? []); ?></td>
                     <td class="py-2.5 px-4"><?php reg_income_cell($row); ?></td>
                     <td class="py-2.5 px-4"><?php reg_date_cell($row); ?></td>
                     <td class="py-2.5 px-4"><?php reg_more_cell($row); ?></td>
@@ -2415,7 +2418,7 @@ require __DIR__ . '/includes/layout-top.php';
                     <td class="py-2.5 px-4"><?php reg_fb_cell($row); ?></td>
                     <td class="py-2.5 px-4"><?php reg_status_cell($row, $statusLabels, $currentListUrl); ?></td>
                     <td class="py-2.5 px-4"><?php reg_group_cell($row, $currentListUrl); ?></td>
-                    <td class="py-2.5 px-4"><?php reg_pay_cell($row, pay_summary($ledgerByReg[$row['id']] ?? [])); ?></td>
+                    <td class="py-2.5 px-4"><?php reg_pay_cell($row, pay_summary($ledgerByReg[$row['id']] ?? []), $ledgerByReg[$row['id']] ?? []); ?></td>
                     <td class="py-2.5 px-4"><?php reg_income_cell($row); ?></td>
                     <td class="py-2.5 px-4"><?php reg_date_cell($row); ?></td>
                     <td class="py-2.5 px-4"><?php reg_more_cell($row); ?></td>

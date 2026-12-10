@@ -1,5 +1,5 @@
 /**
- * @license lucide (subset: 157 icons — build/lucide-subset.js দিয়ে তৈরি, হাতে এডিট করবেন না) v0.469.0 - ISC
+ * @license lucide (subset: 160 icons — build/lucide-subset.js দিয়ে তৈরি, হাতে এডিট করবেন না) v0.469.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
@@ -192,6 +192,19 @@
         "path",
         {
           d: "M11.767 19.089c4.924.868 6.14-6.025 1.216-6.894m-1.216 6.894L5.86 18.047m5.908 1.042-.347 1.97m1.563-8.864c4.924.869 6.14-6.025 1.215-6.893m-1.215 6.893-3.94-.694m5.155-6.2L8.29 4.26m5.908 1.042.348-1.97M7.48 20.364l3.126-17.727"
+        }
+      ]
+    ]
+  ];
+
+  const Book = [
+    "svg",
+    defaultAttributes,
+    [
+      [
+        "path",
+        {
+          d: "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"
         }
       ]
     ]
@@ -761,6 +774,19 @@
         "path",
         {
           d: "M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"
+        }
+      ]
+    ]
+  ];
+
+  const Heart = [
+    "svg",
+    defaultAttributes,
+    [
+      [
+        "path",
+        {
+          d: "M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"
         }
       ]
     ]
@@ -1409,6 +1435,17 @@
     ]
   ];
 
+  const SearchX = [
+    "svg",
+    defaultAttributes,
+    [
+      ["path", { d: "m13.5 8.5-5 5" }],
+      ["path", { d: "m8.5 8.5 5 5" }],
+      ["circle", { cx: "11", cy: "11", r: "8" }],
+      ["path", { d: "m21 21-4.3-4.3" }]
+    ]
+  ];
+
   const Section = [
     "svg",
     defaultAttributes,
@@ -1929,6 +1966,7 @@
     BarChart3: ChartColumn,
     Bell: Bell,
     Bitcoin: Bitcoin,
+    Book: Book,
     BookOpen: BookOpen,
     Bot: Bot,
     Cake: Cake,
@@ -1974,6 +2012,7 @@
     HardDriveDownload: HardDriveDownload,
     Heading: Heading,
     Headphones: Headphones,
+    Heart: Heart,
     HeartHandshake: HeartHandshake,
     HelpCircle: CircleHelp,
     History: History,
@@ -2031,6 +2070,7 @@
     Scan: Scan,
     Scroll: Scroll,
     Search: Search,
+    SearchX: SearchX,
     Section: Section,
     Send: Send,
     Settings: Settings,
