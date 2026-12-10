@@ -216,9 +216,10 @@ function pay_rows_for_month(array $rows, int $month, int $maxSlot = 0): array
         if ($months && $maxSlot > 0) {
             $months = array_values(array_unique(array_map(fn($m) => min((int) $m, $maxSlot), $months)));
         }
-        // মাস-পরিসর জানা থাকলে সেটাই মানি; না জানলে প্রথম পার্সেল
-        // 🔴 ব্যতিক্রম ডেলিভারি — ওটা কোনো পার্সেলে নিজে থেকে যায় না (উপরে দেখুন)
-        if ($months ? in_array($month, $months, true)
+        // মাস-পরিসর জানা থাকলে তার **প্রথম** পার্সেলেই (২০২৬-১২-১০, ইউজারের চাওয়া: আগের মাসের
+        // বাকি পরের পার্সেলে নিজে থেকে টিক হয়ে আসবে না — দরকার হলে ছকে টিক দিয়ে তোলা যায়);
+        // না জানলে প্রথম পার্সেল। 🔴 ব্যতিক্রম ডেলিভারি — ওটা কোনো পার্সেলে নিজে থেকে যায় না
+        if ($months ? min(array_map('intval', $months)) === $month
                     : ($month === 1 && (string) ($r['kind'] ?? '') !== PAY_PART_DELIVERY)) {
             $out[] = $r;
         }
