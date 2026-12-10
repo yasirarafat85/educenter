@@ -3,7 +3,7 @@
 require_once __DIR__ . '/includes/auth.php';
 admin_require_login();
 
-$pageTitle = 'নিরাপত্তা / ফিঙ্গারপ্রিন্ট';
+$pageTitle = 'নিরাপত্তা / ২-ধাপ যাচাই';
 $db = get_db();
 
 // একটা ডিভাইস মুছে ফেলা (revoke) — শুধু নিজের credential
@@ -14,6 +14,70 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_verify() && ($_POST['action'] 
     redirect('security.php');
 }
 
+// 🔐 ২-ধাপ যাচাই (TOTP, অডিট A10) — নিজের অ্যাকাউন্টের জন্য চালু/বন্ধ/রিকভারি কোড
+$tfReady = totp_ready($db);
+$meSt = $db->prepare('SELECT * FROM admin_users WHERE id = :id');
+$meSt->execute(['id' => (int) $_SESSION['admin_id']]);
+$me = $meSt->fetch() ?: [];
+$tfOn = $tfReady && totp_admin_enabled($me);
+$tfAct = $_POST['action'] ?? '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $tfReady && in_array($tfAct, ['tf-start', 'tf-enable', 'tf-disable', 'tf-backup', 'tf-cancel'], true)) {
+    if (!csrf_verify()) {
+        set_flash('error', 'ফর্ম টোকেন মিলছে না, আবার চেষ্টা করুন।');
+        redirect('security.php#tf');
+    }
+    if ($tfAct === 'tf-start' && !$tfOn) {
+        // 🔴 চাবি আগে শুধু সেশনে — কোড মিলিয়ে দেখার পরেই DB-তে বসে (ভুল স্ক্যানে লকআউট নয়)
+        $_SESSION['tf_setup_secret'] = totp_generate_secret();
+        redirect('security.php#tf');
+    }
+    if ($tfAct === 'tf-cancel') {
+        unset($_SESSION['tf_setup_secret']);
+        redirect('security.php#tf');
+    }
+    if ($tfAct === 'tf-enable' && !$tfOn) {
+        $sec = (string) ($_SESSION['tf_setup_secret'] ?? '');
+        $step = $sec !== '' ? totp_match($sec, (string) ($_POST['code'] ?? '')) : null;
+        if ($step === null) {
+            set_flash('error', 'কোড মেলেনি। অ্যাপে এই মুহূর্তে যে ৬ অঙ্ক দেখাচ্ছে সেটা দিন (ফোনের সময় ঠিক আছে কিনা দেখে নিন)।');
+            redirect('security.php#tf');
+        }
+        [$plain, $hashes] = totp_backup_generate();
+        $db->prepare('UPDATE admin_users SET totp_secret = :s, totp_enabled = 1, totp_last_step = :st, backup_codes = :b WHERE id = :id')
+           ->execute(['s' => $sec, 'st' => $step, 'b' => json_encode($hashes), 'id' => (int) $_SESSION['admin_id']]);
+        unset($_SESSION['tf_setup_secret']);
+        $_SESSION['tf_show_codes'] = $plain;
+        set_flash('success', '২-ধাপ যাচাই চালু হয়েছে। নিচের রিকভারি কোডগুলো এখনই লিখে রাখুন — এগুলো আর দেখানো হবে না।');
+        redirect('security.php#tf');
+    }
+    if (($tfAct === 'tf-disable' || $tfAct === 'tf-backup') && $tfOn) {
+        // 🔴 বন্ধ করা বা নতুন রিকভারি কোড — দুটোতেই নিজের পাসওয়ার্ড লাগে
+        if (!password_verify((string) ($_POST['password'] ?? ''), (string) ($me['password_hash'] ?? ''))) {
+            set_flash('error', 'পাসওয়ার্ড মেলেনি।');
+            redirect('security.php#tf');
+        }
+        if ($tfAct === 'tf-disable') {
+            $db->prepare('UPDATE admin_users SET totp_enabled = 0, totp_secret = NULL, backup_codes = NULL, totp_last_step = 0 WHERE id = :id')
+               ->execute(['id' => (int) $_SESSION['admin_id']]);
+            set_flash('success', '২-ধাপ যাচাই বন্ধ করা হয়েছে। এখন শুধু পাসওয়ার্ডেই লগইন হবে। অ্যাপ থেকে এই সাইটের এন্ট্রিটাও মুছে দিতে পারেন।');
+        } else {
+            [$plain, $hashes] = totp_backup_generate();
+            $db->prepare('UPDATE admin_users SET backup_codes = :b WHERE id = :id')
+               ->execute(['b' => json_encode($hashes), 'id' => (int) $_SESSION['admin_id']]);
+            $_SESSION['tf_show_codes'] = $plain;
+            set_flash('success', 'নতুন রিকভারি কোড তৈরি হয়েছে — আগের সব কোড এখন অচল।');
+        }
+        redirect('security.php#tf');
+    }
+    redirect('security.php#tf');
+}
+$tfSetupSecret = (!$tfOn && $tfReady) ? (string) ($_SESSION['tf_setup_secret'] ?? '') : '';
+$tfShowCodes = $_SESSION['tf_show_codes'] ?? null;
+unset($_SESSION['tf_show_codes']);
+$tfBackupLeft = $tfOn ? count(totp_backup_list($me)) : 0;
+$tfUri = $tfSetupSecret !== '' ? totp_uri($tfSetupSecret, (string) ($me['username'] ?? 'admin'), (string) (get_setting('site_name') ?: 'EduCenter')) : '';
+
 $rows = $db->prepare('SELECT * FROM admin_webauthn_credentials WHERE admin_id = :a ORDER BY created_at DESC');
 $rows->execute(['a' => $_SESSION['admin_id']]);
 $devices = $rows->fetchAll();
@@ -21,6 +85,93 @@ $devices = $rows->fetchAll();
 require __DIR__ . '/includes/layout-top.php';
 ?>
 <div class="max-w-2xl space-y-6">
+
+    <!-- 🔐 ২-ধাপ যাচাই (অডিট A10) -->
+    <div class="bg-white rounded-2xl shadow p-6" id="tf">
+        <h3 class="font-bold text-gray-800 mb-1">🔐 ২-ধাপ যাচাই (অ্যাপের কোড)
+            <?php if ($tfOn): ?><span class="ml-1 text-xs font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-800">চালু</span>
+            <?php elseif ($tfReady): ?><span class="ml-1 text-xs font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">বন্ধ</span><?php endif; ?>
+        </h3>
+        <p class="text-sm text-gray-500 mb-4 leading-relaxed">চালু করলে পাসওয়ার্ডের পরে ফোনের অ্যাপের (Google Authenticator / Authy) ৬ অঙ্কের কোডও লাগবে — তাই পাসওয়ার্ড কেউ জেনে গেলেও ঢুকতে পারবে না। ফিঙ্গারপ্রিন্ট লগইনে কোড লাগে না।</p>
+
+        <?php if (!$tfReady): ?>
+            <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
+                এটা চালু করতে আগে phpMyAdmin-এ <b class="font-mono">database/migrate-2fa.sql</b> চালাতে হবে (সাইডবার → সেটিংস → সিস্টেম চেক-এ কপি করার বোতাম আছে)।
+            </div>
+
+        <?php elseif ($tfShowCodes): ?>
+            <div class="bg-amber-50 border-2 border-amber-300 rounded-xl p-4">
+                <p class="font-bold text-amber-900 mb-1">🔑 রিকভারি কোড — এখনই লিখে রাখুন</p>
+                <p class="text-sm text-amber-800 mb-3">ফোন হারালে বা অ্যাপ মুছে গেলে এর যেকোনো একটা দিয়ে ঢোকা যাবে। প্রতিটা <b>একবারই</b> চলে। এই পাতা ছাড়লে আর দেখানো হবে না।</p>
+                <div class="grid grid-cols-2 gap-2 font-mono text-base text-gray-900" id="tf-codes">
+                    <?php foreach ($tfShowCodes as $c): ?><div class="bg-white border rounded-lg px-3 py-2 text-center"><?= e($c) ?></div><?php endforeach; ?>
+                </div>
+                <button type="button" id="tf-copy" class="mt-3 text-sm font-semibold text-indigo-700 underline">📋 কোডগুলো কপি করুন</button>
+            </div>
+
+        <?php elseif ($tfOn): ?>
+            <p class="text-sm text-gray-700 mb-4">বাকি রিকভারি কোড: <b><?= (int) $tfBackupLeft ?></b> টি<?= $tfBackupLeft <= 2 ? ' — <span class="text-red-600 font-semibold">কমে এসেছে, নতুন বানিয়ে নিন</span>' : '' ?></p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <form method="post" class="border rounded-xl p-4 space-y-2">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="tf-backup">
+                    <p class="text-sm font-semibold text-gray-800">নতুন রিকভারি কোড</p>
+                    <input type="password" name="password" required placeholder="আপনার পাসওয়ার্ড" autocomplete="current-password" class="w-full border rounded-lg px-3 py-2" style="font-size:16px;min-width:0">
+                    <button type="submit" class="w-full bg-indigo-600 text-white font-semibold rounded-lg px-4 py-2 text-sm">বানান (আগেরগুলো অচল হবে)</button>
+                </form>
+                <form method="post" class="border border-red-200 rounded-xl p-4 space-y-2" onsubmit="return confirmSubmit(this, '২-ধাপ যাচাই বন্ধ করবেন? এরপর শুধু পাসওয়ার্ড জানলেই কেউ ঢুকতে পারবে।', '২-ধাপ যাচাই বন্ধ')">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="tf-disable">
+                    <p class="text-sm font-semibold text-red-700">বন্ধ করুন</p>
+                    <input type="password" name="password" required placeholder="আপনার পাসওয়ার্ড" autocomplete="current-password" class="w-full border rounded-lg px-3 py-2" style="font-size:16px;min-width:0">
+                    <button type="submit" class="w-full bg-red-600 text-white font-semibold rounded-lg px-4 py-2 text-sm">২-ধাপ যাচাই বন্ধ</button>
+                </form>
+            </div>
+
+        <?php elseif ($tfSetupSecret !== ''): ?>
+            <ol class="text-sm text-gray-700 space-y-3 mb-4" style="list-style:none;padding:0">
+                <li><b>ধাপ ১:</b> ফোনে <b>Google Authenticator</b> বা <b>Authy</b> অ্যাপ খুলে "+" চেপে নিচের QR কোড স্ক্যান করুন।</li>
+            </ol>
+            <div class="flex flex-col items-center gap-2 mb-4">
+                <div id="tf-qr" class="bg-white border rounded-xl p-2" style="width:208px;height:208px" data-uri="<?= e($tfUri) ?>"></div>
+                <a href="<?= e($tfUri) ?>" class="text-sm text-indigo-700 underline">এই ফোনেই অ্যাপ? এখানে চাপুন</a>
+            </div>
+            <p class="text-sm text-gray-600 mb-1">স্ক্যান না হলে অ্যাপে "Enter a setup key" বেছে এই চাবিটা লিখুন:</p>
+            <p class="font-mono text-sm bg-gray-50 border rounded-lg px-3 py-2 mb-4 break-all" style="letter-spacing:.05em"><?= e(totp_secret_display($tfSetupSecret)) ?></p>
+            <form method="post" class="space-y-2">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="tf-enable">
+                <label class="block text-sm text-gray-700"><b>ধাপ ২:</b> অ্যাপে যে ৬ অঙ্কের কোড দেখাচ্ছে সেটা দিন</label>
+                <div class="flex flex-wrap gap-2">
+                    <input type="text" name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="000000"
+                           class="flex-1 border rounded-xl px-4 py-2.5 font-mono text-center" style="font-size:20px;letter-spacing:.25em;min-width:0">
+                    <button type="submit" class="bg-green-600 text-white font-bold rounded-xl px-5 py-2.5">চালু করুন</button>
+                </div>
+            </form>
+            <form method="post" class="mt-3"><?= csrf_field() ?><input type="hidden" name="action" value="tf-cancel"><button type="submit" class="text-sm text-gray-500 underline">বাতিল</button></form>
+            <script src="assets/qrcode.js?v=<?= @filemtime(__DIR__ . '/assets/qrcode.js') ?: 1 ?>"></script>
+            <script>
+            (function(){
+                var box = document.getElementById('tf-qr');
+                if (!box || typeof qrcode !== 'function') { if (box) { box.style.display = 'none'; } return; }
+                try { var q = qrcode(0, 'M'); q.addData(box.getAttribute('data-uri')); q.make(); box.innerHTML = q.createSvgTag(4, 2); var sv = box.querySelector('svg'); if (sv) { sv.setAttribute('width', '190'); sv.setAttribute('height', '190'); } }
+                catch (e) { box.style.display = 'none'; }
+            })();
+            </script>
+
+        <?php else: ?>
+            <form method="post">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="tf-start">
+                <button type="submit" class="bg-indigo-600 text-white font-bold rounded-xl px-5 py-2.5">২-ধাপ যাচাই চালু করুন</button>
+            </form>
+        <?php endif; ?>
+        <?php if ($tfReady): ?>
+        <details class="mt-4 text-xs text-gray-500"><summary class="cursor-pointer">ফোন ও রিকভারি কোড দুটোই হারালে?</summary>
+            <p class="mt-2 leading-relaxed">মূল অ্যাডমিন "টিম / মডারেটর" পাতা থেকে মডারেটরের ২-ধাপ বন্ধ করতে পারেন। মূল অ্যাডমিনের নিজের জন্য শেষ উপায়: cPanel → phpMyAdmin → <span class="font-mono">admin_users</span> টেবিলে আপনার সারির <span class="font-mono">totp_enabled</span> ০ করে দিন।</p>
+        </details>
+        <?php endif; ?>
+    </div>
 
     <!-- পরিচিতি -->
     <div class="bg-indigo-50 border border-indigo-100 rounded-2xl p-5 text-sm text-gray-700 leading-relaxed">
@@ -111,6 +262,18 @@ require __DIR__ . '/includes/layout-top.php';
     </div>
 </div>
 
+<script>
+(function(){
+    var b = document.getElementById('tf-copy'), box = document.getElementById('tf-codes');
+    if (!b || !box) { return; }
+    b.addEventListener('click', function(){
+        var t = Array.prototype.map.call(box.children, function(d){ return d.textContent.trim(); }).join('\n');
+        var done = function(){ b.textContent = '✓ কপি হয়েছে'; };
+        if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(done, function(){}); }
+        else { var ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} ta.remove(); }
+    });
+})();
+</script>
 <script>
 (function(){
     const CSRF = '<?= e(csrf_token()) ?>';

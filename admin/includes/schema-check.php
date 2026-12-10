@@ -104,6 +104,7 @@ function sc_file_notes(): array
         'migrate-payment-installments.sql'       => 'রেজি ফি / বেতন কয় কিস্তিতে নেবেন — ব্যাচভেদে আলাদা করা',
         'migrate-payment-split.sql'              => 'কিস্তির টাকা সমান ভাগ, কিস্তি যোগ/মোছা, আর কোন কিস্তি কোন পার্সেলে উঠবে',
         'migrate-payment-income.sql'             => 'পুরনো অর্ডারের আয় টাকার খাতার উপর সরানো',
+        'migrate-2fa.sql'                        => 'অ্যাডমিন লগইনে ২-ধাপ যাচাই (অ্যাপের কোড)',
         'migrate-reg-quick-fields.sql'           => 'অর্ডারের তালিকা থেকেই বকেয়া ও নোট লেখা',
         'migrate-reg-delivery-zone.sql'          => 'অর্ডারে স্থায়ী ডেলিভারি এলাকা',
         'migrate-parcel-waiver.sql'              => 'পার্সেলে ছাড়/মাফ দিলে সেটা খরচের বইয়ে বসা',

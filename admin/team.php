@@ -96,6 +96,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_verify()) {
                     ->execute(['p' => password_hash($np, PASSWORD_DEFAULT), 'id' => $id]);
                 set_flash('success', 'পাসওয়ার্ড রিসেট হয়েছে।');
             }
+        } elseif ($action === 'reset_2fa') {
+            // মডারেটরের ফোন হারালে: ২-ধাপ যাচাই বন্ধ — পরের লগইনে শুধু পাসওয়ার্ড লাগবে
+            if (totp_ready($db)) {
+                $db->prepare('UPDATE admin_users SET totp_enabled = 0, totp_secret = NULL, backup_codes = NULL, totp_last_step = 0 WHERE id = :id AND role = "moderator"')
+                    ->execute(['id' => $id]);
+                set_flash('success', '২-ধাপ যাচাই বন্ধ করা হয়েছে। মডারেটর এখন শুধু পাসওয়ার্ডে ঢুকবেন — নিরাপত্তা পাতা থেকে আবার চালু করতে বলুন।');
+            }
         } elseif ($action === 'delete') {
             // ফিঙ্গারপ্রিন্ট credential FK ON DELETE CASCADE দিয়ে অটো মোছে
             $db->prepare('DELETE FROM admin_users WHERE id = :id AND role = "moderator"')->execute(['id' => $id]);
@@ -114,6 +121,13 @@ require __DIR__ . '/includes/layout-top.php';
 
 // প্রতি সেকশনে দেখা/এডিট/ডিলিট চেকবক্স-সারি রেন্ডার (add ও edit দুই ফর্মে রিইউজ)
 $capLabels = admin_capabilities();
+$tf2On = totp_ready($db);
+$tf2Badge = function (array $u) use ($tf2On): string {
+    if (!$tf2On) return '';
+    return totp_admin_enabled($u)
+        ? '<span class="text-xs font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full ml-1">🔐 ২-ধাপ চালু</span>'
+        : '<span class="text-xs font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full ml-1">২-ধাপ বন্ধ</span>';
+};
 $renderCapRow = function (string $key, string $label, array $current) use ($capLabels): string {
     $h = '<div class="p-3 rounded-xl border border-gray-200">';
     $h .= '<div class="text-sm font-semibold text-gray-800 mb-2">' . e($label) . '</div>';
@@ -214,7 +228,7 @@ $permSummary = function (array $map) use ($sections, $capLabels): string {
             <div class="flex items-center gap-3 py-2 border-b last:border-0">
                 <span class="avatar avatar-sm"><?= e(mb_substr($a['full_name'], 0, 1)) ?></span>
                 <div class="min-w-0">
-                    <div class="font-semibold text-gray-800"><?= e($a['full_name']) ?> <span class="text-xs font-bold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded-full ml-1">সব অ্যাক্সেস</span></div>
+                    <div class="font-semibold text-gray-800"><?= e($a['full_name']) ?> <span class="text-xs font-bold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded-full ml-1">সব অ্যাক্সেস</span><?= $tf2Badge($a) ?></div>
                     <div class="text-xs text-gray-500">@<?= e($a['username']) ?></div>
                 </div>
             </div>
@@ -265,7 +279,7 @@ $permSummary = function (array $map) use ($sections, $capLabels): string {
                         <span class="avatar avatar-sm"><?= e(mb_substr($m['full_name'], 0, 1)) ?></span>
                         <div class="min-w-0 flex-1">
                             <div class="font-bold text-gray-800"><?= e($m['full_name']) ?>
-                                <?php if (!$m['is_active']): ?><span class="text-xs font-bold text-red-700 bg-red-100 px-2 py-0.5 rounded-full ml-1">নিষ্ক্রিয়</span><?php endif; ?>
+                                <?php if (!$m['is_active']): ?><span class="text-xs font-bold text-red-700 bg-red-100 px-2 py-0.5 rounded-full ml-1">নিষ্ক্রিয়</span><?php endif; ?><?= $tf2Badge($m) ?>
                             </div>
                             <div class="text-xs text-gray-500">@<?= e($m['username']) ?></div>
                         </div>
@@ -310,6 +324,15 @@ $permSummary = function (array $map) use ($sections, $capLabels): string {
                             <input type="hidden" name="id" value="<?= (int) $m['id'] ?>">
                             <button type="submit" class="<?= $m['is_active'] ? 'text-amber-700 hover:text-amber-900' : 'text-green-700 hover:text-green-900' ?> font-semibold text-sm"><?= $m['is_active'] ? 'নিষ্ক্রিয় করুন' : 'সক্রিয় করুন' ?></button>
                         </form>
+                        <?php if ($tf2On && totp_admin_enabled($m)): ?>
+                        <span class="text-gray-300">|</span>
+                        <form method="post" onsubmit="return confirmSubmit(this, 'এই মডারেটরের ২-ধাপ যাচাই বন্ধ করবেন? (ফোন হারালে) — পরের লগইনে শুধু পাসওয়ার্ড লাগবে।', '২-ধাপ যাচাই বন্ধ')">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="reset_2fa">
+                            <input type="hidden" name="id" value="<?= (int) $m['id'] ?>">
+                            <button type="submit" class="text-amber-700 hover:text-amber-900 font-semibold text-sm">২-ধাপ বন্ধ করুন</button>
+                        </form>
+                        <?php endif; ?>
                         <span class="text-gray-300">|</span>
                         <form method="post" onsubmit="return confirmSubmit(this, 'এই মডারেটর অ্যাকাউন্ট চিরতরে মুছে ফেলবেন?', 'মডারেটর মুছুন')">
                             <?= csrf_field() ?>

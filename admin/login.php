@@ -10,7 +10,41 @@ $error = '';
 $notice = isset($_GET['expired']) ? 'অনেকক্ষণ নিষ্ক্রিয় থাকায় নিরাপত্তার জন্য লগআউট হয়েছে। আবার লগইন করুন।' : '';
 $ip = admin_client_ip();
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+// 🔐 ২-ধাপ যাচাই (অডিট A10): পাসওয়ার্ড ঠিক হলে কোডের ধাপ
+if (isset($_GET['cancel2fa'])) {
+    unset($_SESSION['admin_2fa_pending']);
+    redirect('login.php');
+}
+$pending2fa = admin_2fa_pending();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['step'] ?? '') === '2fa') {
+    $useBackup = !empty($_POST['use_backup']);
+    $code = (string) ($useBackup ? ($_POST['backup_code'] ?? '') : ($_POST['totp_code'] ?? ''));
+    $uName = (string) ($pending2fa['u'] ?? '');
+    if (!csrf_verify()) {
+        $error = 'ফর্ম টোকেন মিলছে না, আবার চেষ্টা করুন।';
+    } elseif ($pending2fa === null) {
+        $error = 'সময় পেরিয়ে গেছে — আবার ইউজারনেম ও পাসওয়ার্ড দিন।';
+    } elseif (admin_is_rate_limited($ip) || admin_username_rate_limited($uName)) {
+        unset($_SESSION['admin_2fa_pending']);
+        $pending2fa = null;
+        $error = 'অনেকবার ভুল লগইন চেষ্টা হয়েছে। নিরাপত্তার জন্য ' . ADMIN_LOGIN_WINDOW_MINUTES . ' মিনিট পর আবার চেষ্টা করুন।';
+    } else {
+        $res = admin_complete_2fa($code, $useBackup);
+        if ($res === 'totp' || $res === 'backup') {
+            admin_record_login_attempt($ip, $uName, true, $res === 'backup' ? 'pw+backup' : 'pw+totp', (int) ($_SESSION['admin_id'] ?? 0));
+            if ($res === 'backup') {
+                set_flash('success', 'একটা রিকভারি কোড দিয়ে ঢুকেছেন — ঐ কোডটা আর চলবে না। কোড ফুরিয়ে আসলে "নিরাপত্তা" পাতা থেকে নতুন বানিয়ে নিন।');
+            }
+            redirect('index.php');
+        }
+        admin_record_login_attempt($ip, $uName, false, $useBackup ? 'pw+backup' : 'pw+totp', null);
+        $pending2fa = admin_2fa_pending();
+        $error = $res === 'expired' ? 'সময় পেরিয়ে গেছে — আবার ইউজারনেম ও পাসওয়ার্ড দিন।'
+               : ($res === 'locked' ? 'অনেকবার ভুল কোড — আবার ইউজারনেম ও পাসওয়ার্ড দিয়ে শুরু করুন।'
+               : ($useBackup ? 'রিকভারি কোড মেলেনি বা আগেই ব্যবহার হয়েছে।' : 'কোড মেলেনি। অ্যাপে এখন যে ৬ অঙ্ক দেখাচ্ছে সেটা দিন।'));
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_verify()) {
         $error = 'ফর্ম টোকেন মিলছে না, আবার চেষ্টা করুন।';
     } elseif (admin_is_rate_limited($ip)) {
@@ -26,10 +60,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'অনেকবার ভুল লগইন চেষ্টা হয়েছে। নিরাপত্তার জন্য ' . ADMIN_LOGIN_WINDOW_MINUTES . ' মিনিট পর আবার চেষ্টা করুন।';
         } else {
             $ok = admin_attempt_login($username, $password);
+            if ($ok === '2fa') {
+                // 🔐 পাসওয়ার্ড ঠিক — এখনো লগইন নয়, তাই লগে সফল হিসেবে লেখা হয় না (কোডের পরে লেখা হবে)
+                redirect('login.php');
+            }
             // সফল হলে সেশনে admin_id বসে গেছে — লগে ঐ id-টাও রাখি (কে ঢুকল স্পষ্ট হয়)
-            admin_record_login_attempt($ip, $username, $ok, 'password', $ok ? (int) ($_SESSION['admin_id'] ?? 0) : null);
+            admin_record_login_attempt($ip, $username, $ok === true, 'password', $ok === true ? (int) ($_SESSION['admin_id'] ?? 0) : null);
 
-            if ($ok) {
+            if ($ok === true) {
                 redirect('index.php');
             }
             $error = 'ভুল ইউজারনেম অথবা পাসওয়ার্ড।';
@@ -68,6 +106,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php if ($error): ?>
         <div class="bg-red-100 text-red-800 text-sm p-3 rounded-xl mb-4"><?= e($error) ?></div>
     <?php endif; ?>
+    <?php if ($pending2fa): ?>
+    <!-- 🔐 ২-ধাপ যাচাই (অডিট A10) — পাসওয়ার্ড মিলেছে, এখন অ্যাপের কোড -->
+    <div class="text-sm text-gray-600 mb-4 leading-relaxed">
+        <span class="font-semibold text-gray-800">ধাপ ২:</span> ফোনের অথেন্টিকেটর অ্যাপে (Google Authenticator / Authy) এই সাইটের নামে যে <b>৬ অঙ্কের কোড</b> দেখাচ্ছে সেটা দিন।
+    </div>
+    <form method="post" class="space-y-4" id="tf-form" autocomplete="off">
+        <?= csrf_field() ?>
+        <input type="hidden" name="step" value="2fa">
+        <input type="hidden" name="use_backup" id="tf-use-backup" value="">
+        <div id="tf-app">
+            <label for="tf-code" class="block text-sm font-semibold text-gray-700 mb-1">৬ অঙ্কের কোড</label>
+            <input type="text" name="totp_code" id="tf-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" autofocus
+                   class="w-full border rounded-xl px-4 py-3 text-center font-mono focus:ring-2 focus:ring-indigo-500 outline-none" style="font-size:22px;letter-spacing:.3em" placeholder="000000">
+        </div>
+        <div id="tf-bk" style="display:none">
+            <label for="tf-bcode" class="block text-sm font-semibold text-gray-700 mb-1">রিকভারি কোড (যেমন ab12-cd34)</label>
+            <input type="text" name="backup_code" id="tf-bcode" maxlength="20" autocapitalize="off" spellcheck="false"
+                   class="w-full border rounded-xl px-4 py-2.5 font-mono focus:ring-2 focus:ring-indigo-500 outline-none" style="font-size:16px">
+        </div>
+        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-colors">যাচাই করে ঢুকুন</button>
+    </form>
+    <div class="mt-4 text-center text-sm space-y-2">
+        <button type="button" id="tf-toggle" class="text-indigo-700 font-semibold underline">ফোন হাতে নেই? রিকভারি কোড দিন</button>
+        <div><a href="login.php?cancel2fa=1" class="text-gray-500 underline">বাতিল — আবার শুরু করুন</a></div>
+    </div>
+    <script>
+    (function(){
+        var t = document.getElementById('tf-toggle'), app = document.getElementById('tf-app'), bk = document.getElementById('tf-bk'), use = document.getElementById('tf-use-backup');
+        if (!t) { return; }
+        t.addEventListener('click', function(){
+            var on = bk.style.display === 'none';
+            bk.style.display = on ? '' : 'none'; app.style.display = on ? 'none' : '';
+            use.value = on ? '1' : '';
+            t.textContent = on ? 'অ্যাপের ৬ অঙ্কের কোড দিন' : 'ফোন হাতে নেই? রিকভারি কোড দিন';
+            (on ? document.getElementById('tf-bcode') : document.getElementById('tf-code')).focus();
+        });
+    })();
+    </script>
+    <?php else: ?>
     <form method="post" class="space-y-4">
         <?= csrf_field() ?>
         <div>
@@ -99,6 +176,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </button>
         <p id="fp-msg" class="text-sm text-red-600 mt-3 text-center" style="display:none;"></p>
     </div>
+    <?php endif; ?>
 </div>
 <script>
 (function(){

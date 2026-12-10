@@ -4,6 +4,7 @@
 require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/permissions.php';
 require_once __DIR__ . '/activity.php';
+require_once __DIR__ . '/totp.php';
 
 const ADMIN_MAX_LOGIN_ATTEMPTS = 5;
 const ADMIN_LOGIN_WINDOW_MINUTES = 15;
@@ -71,7 +72,10 @@ function admin_record_login_attempt(string $ip, string $username, bool $success,
     $db->exec('DELETE FROM login_attempts WHERE attempted_at < (NOW() - INTERVAL ' . (int) ADMIN_LOGIN_LOG_KEEP_DAYS . ' DAY)');
 }
 
-function admin_attempt_login(string $username, string $password): bool
+// ফেরায়: true = লগইন হয়ে গেছে · '2fa' = পাসওয়ার্ড ঠিক, এখন অ্যাপের কোড লাগবে · false = ভুল
+// 🔐 ২-ধাপ চালু থাকলে (অডিট A10) পাসওয়ার্ডে আসল সেশন বসে না — শুধু অপেক্ষার চিহ্ন
+// (admin_2fa_pending); admin_logged_in() তখনো false, তাই কোনো অ্যাডমিন পাতা খোলে না।
+function admin_attempt_login(string $username, string $password)
 {
     $stmt = get_db()->prepare('SELECT * FROM admin_users WHERE username = :u LIMIT 1');
     $stmt->execute(['u' => $username]);
@@ -79,11 +83,66 @@ function admin_attempt_login(string $username, string $password): bool
 
     // is_active=0 (নিষ্ক্রিয় করা) অ্যাকাউন্ট লগইন করতে পারবে না
     if ($admin && (int) ($admin['is_active'] ?? 1) === 1 && password_verify($password, $admin['password_hash'])) {
+        if (totp_admin_enabled($admin)) {
+            session_regenerate_id(true);
+            $_SESSION['admin_2fa_pending'] = ['id' => (int) $admin['id'], 'u' => (string) $admin['username'], 'at' => time(), 'fails' => 0];
+            return '2fa';
+        }
         admin_establish_session($admin);
         return true;
     }
 
     return false;
+}
+
+// অপেক্ষমাণ ২-ধাপ লগইন (পাসওয়ার্ড ঠিক, কোড বাকি) — মেয়াদ পেরোলে মুছে null
+function admin_2fa_pending(): ?array
+{
+    $p = $_SESSION['admin_2fa_pending'] ?? null;
+    if (!is_array($p) || empty($p['id'])) {
+        return null;
+    }
+    if (time() - (int) ($p['at'] ?? 0) > TOTP_PENDING_SECONDS) {
+        unset($_SESSION['admin_2fa_pending']);
+        return null;
+    }
+    return $p;
+}
+
+// দ্বিতীয় ধাপ: কোড মিললে আসল সেশন বসে। ফেরায় 'totp'/'backup' (সফল), 'expired', 'locked' বা '' (ভুল)।
+// 🔴 এক পাসওয়ার্ড-ধাপে সর্বোচ্চ ৫টা ভুল কোড — তারপর আবার পাসওয়ার্ড দিতে হয়।
+function admin_complete_2fa(string $code, bool $isBackup): string
+{
+    $p = admin_2fa_pending();
+    if ($p === null) {
+        return 'expired';
+    }
+    $db = get_db();
+    $st = $db->prepare('SELECT * FROM admin_users WHERE id = :id LIMIT 1');
+    $st->execute(['id' => (int) $p['id']]);
+    $admin = $st->fetch();
+    if (!$admin || (int) ($admin['is_active'] ?? 1) !== 1) {
+        unset($_SESSION['admin_2fa_pending']);
+        return 'expired';
+    }
+    if (!totp_admin_enabled($admin)) {
+        // মাঝপথে ২-ধাপ বন্ধ করা হয়েছে (রিকভারি) — পাসওয়ার্ড তো আগেই মিলেছে
+        unset($_SESSION['admin_2fa_pending']);
+        admin_establish_session($admin);
+        return 'totp';
+    }
+    $how = totp_verify_login($db, $admin, $code, $isBackup);
+    if ($how === '') {
+        $_SESSION['admin_2fa_pending']['fails'] = (int) ($p['fails'] ?? 0) + 1;
+        if ($_SESSION['admin_2fa_pending']['fails'] >= 5) {
+            unset($_SESSION['admin_2fa_pending']);
+            return 'locked';
+        }
+        return '';
+    }
+    unset($_SESSION['admin_2fa_pending']);
+    admin_establish_session($admin);
+    return $how;
 }
 
 // লগইন সফল হলে সেশন-কী বসানো (পাসওয়ার্ড ও ফিঙ্গারপ্রিন্ট দুই পথেই ব্যবহার হয় — DRY)

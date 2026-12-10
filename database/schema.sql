@@ -51,6 +51,10 @@ CREATE TABLE admin_users (
     last_login_at DATETIME NULL DEFAULT NULL,      -- শেষ সফল লগইন (2026-09-24)
     last_login_ip VARCHAR(45) DEFAULT NULL,
     last_seen_at  DATETIME NULL DEFAULT NULL,      -- "এখন অনলাইনে" বিন্দুর ভিত্তি
+    totp_secret    VARCHAR(64) DEFAULT NULL,       -- ২-ধাপ যাচাইয়ের গোপন চাবি (base32, 2026-12-10)
+    totp_enabled   TINYINT(1)  NOT NULL DEFAULT 0, -- ১ = লগইনে অ্যাপের কোড লাগে
+    totp_last_step BIGINT      NOT NULL DEFAULT 0, -- শেষ গৃহীত ৩০-সেকেন্ড ধাপ (একই কোড দুইবার নয়)
+    backup_codes   TEXT        DEFAULT NULL,       -- JSON: একবার-ব্যবহারযোগ্য রিকভারি কোডের হ্যাশ
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
