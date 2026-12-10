@@ -674,14 +674,14 @@ if (!$itemId) {
     // 🔴 নিছক দেখানো, কিছুই জোড়া/বদলানো হয় না। গণনা PHP-তে (`phone_last10()`)।
     $cpMulti = [];
     try {
-        $mq = $db->query("SELECT r.id, r.item_id, r.batch, r.phone, r.item_title, r.customer_name FROM registrations r
+        $mq = $db->query("SELECT r.id, r.item_id, r.batch, r.phone, r.item_title, r.customer_name, r.facebook_id FROM registrations r
                           JOIN course_batches cb ON cb.id = r.item_id AND cb.hide_parcel = 0
                           WHERE r.type = 'course' AND r.status = 'confirmed' AND r.courier_active = 1");
         $byPh = [];
         $mRows = $mq->fetchAll();
         foreach ($mRows as $m) {
             $ph = phone_last10((string) $m['phone']);
-            if ($ph !== '') { $byPh[$ph][(int) $m['item_id']] = (string) $m['item_title']; }
+            if ($ph !== '') { $byPh[$ph][(int) $m['item_id']] = [(string) $m['item_title'], (string) $m['customer_name']]; }
         }
         foreach ($mRows as $m) {
             $ph = phone_last10((string) $m['phone']);
@@ -689,7 +689,11 @@ if (!$itemId) {
             $k = (int) $m['item_id'] . '|' . (string) $m['batch'];
             $others = $byPh[$ph];
             unset($others[(int) $m['item_id']]);
-            $cpMulti[$k][] = ['id' => (int) $m['id'], 'name' => (string) $m['customer_name'], 'others' => array_values($others)];
+            $oTxt = [];
+            foreach ($others as [$oT, $oN]) {   // অন্য কোর্সে শিশুর নাম আলাদা হলে (ভাই/বোন) বন্ধনীতে
+                $oTxt[] = $oT . ((trim($oN) !== '' && mb_strtolower(trim($oN)) !== mb_strtolower(trim((string) $m['customer_name']))) ? ' (শিশু: ' . trim($oN) . ')' : '');
+            }
+            $cpMulti[$k][] = ['id' => (int) $m['id'], 'name' => (string) $m['customer_name'], 'fb' => (string) ($m['facebook_id'] ?? ''), 'others' => $oTxt];
         }
     } catch (\Throwable $e) { $cpMulti = []; }
     ?>
@@ -768,8 +772,9 @@ if (!$itemId) {
                                 <summary class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold cursor-pointer" title="এই ব্যাচের <?= $mlt ?> জন অভিভাবকের (একই মোবাইল) আরও কোর্সে পার্সেল যায় — চাপলে নাম দেখাবে">👪 <?= $mlt ?> জনের আরও কোর্স ▾</summary>
                                 <ul class="cp-mlt-list">
                                 <?php foreach ($mltList as $mi): ?>
-                                    <li><a href="student.php?reg=<?= (int) $mi['id'] ?>" target="_blank" rel="noopener" class="font-semibold text-indigo-700 hover:underline"><?= e($mi['name'] !== '' ? $mi['name'] : ('#' . $mi['id'])) ?></a>
-                                        <span class="text-gray-500">— আরও: <?= e(implode(', ', $mi['others'])) ?></span></li>
+                                    <li><span class="text-gray-500">শিশু:</span> <a href="student.php?reg=<?= (int) $mi['id'] ?>" target="_blank" rel="noopener" class="font-semibold text-indigo-700 hover:underline"><?= e($mi['name'] !== '' ? $mi['name'] : ('#' . $mi['id'])) ?></a>
+                                        <span class="text-gray-500 block">ফেসবুক আইডি: <b class="text-gray-700"><?= e($mi['fb'] !== '' ? $mi['fb'] : '—') ?></b></span>
+                                        <span class="text-gray-500 block">আরও: <?= e(implode(', ', $mi['others'])) ?></span></li>
                                 <?php endforeach; ?>
                                 </ul>
                             </details><?php endif; ?>

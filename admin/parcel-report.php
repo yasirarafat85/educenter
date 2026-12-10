@@ -59,20 +59,31 @@ function prep_gm_split(?array $snap): array
     return $out;
 }
 
-/** একই মোবাইলের (শেষ ১০ অঙ্ক) অন্য পার্সেল-কোর্স — phone10 => [item_id => title]। */
+/** একই মোবাইলের (শেষ ১০ অঙ্ক) অন্য পার্সেল-কোর্স — phone10 => [item_id => ['t' => title, 'n' => শিশুর নাম]]। */
 function prep_multi_map(PDO $db): array
 {
     $map = [];
     try {
-        $rows = $db->query("SELECT r.item_id, r.phone, r.item_title FROM registrations r
+        $rows = $db->query("SELECT r.item_id, r.phone, r.item_title, r.customer_name FROM registrations r
                             JOIN course_batches cb ON cb.id = r.item_id AND cb.hide_parcel = 0
                             WHERE r.type = 'course' AND r.status = 'confirmed' AND r.courier_active = 1")->fetchAll();
         foreach ($rows as $r) {
             $p = phone_last10((string) $r['phone']);
-            if ($p !== '') { $map[$p][(int) $r['item_id']] = (string) $r['item_title']; }
+            if ($p !== '') { $map[$p][(int) $r['item_id']] = ['t' => (string) $r['item_title'], 'n' => (string) $r['customer_name']]; }
         }
     } catch (\Throwable $e) { return []; }
     return $map;
+}
+
+/** অন্য কোর্সের লেখা — শিশুর নাম আলাদা হলে (ভাই/বোন) বন্ধনীতে। */
+function prep_others_text(array $others, string $name): string
+{
+    $out = [];
+    foreach ($others as $o) {
+        $n = trim((string) ($o['n'] ?? ''));
+        $out[] = (string) ($o['t'] ?? '') . (($n !== '' && mb_strtolower($n) !== mb_strtolower(trim($name))) ? ' (শিশু: ' . $n . ')' : '');
+    }
+    return implode(', ', $out);
 }
 
 $multiMap = prep_multi_map($db);
@@ -234,7 +245,7 @@ foreach ($active as $r) {
     $p = phone_last10((string) $r['phone']);
     $others = $multiMap[$p] ?? [];
     unset($others[$itemId]);
-    if ($p !== '' && $others) { $multi[] = ['id' => (int) $r['id'], 'name' => (string) $r['customer_name'], 'others' => array_values($others)]; }
+    if ($p !== '' && $others) { $multi[] = ['id' => (int) $r['id'], 'name' => (string) $r['customer_name'], 'fb' => (string) ($r['facebook_id'] ?? ''), 'others' => array_values($others)]; }
 }
 // নিষ্ক্রিয় অথচ গ্রুপে টিক
 $removeFromGroup = array_values(array_filter($inact, fn($r) => !empty($r['fb_group_added']) || !empty($r['messenger_group_added'])));
@@ -322,8 +333,9 @@ foreach ($regs as $r) { $phoneById[(int) $r['id']] = (string) $r['phone']; }
     <?php else: ?>
         <p class="text-xs text-gray-500 mb-1">একই মোবাইল নম্বর দিয়ে মেলানো — পার্সেল একসাথে পাঠানো যায় কিনা ভাবতে কাজে লাগবে।</p>
         <?php foreach ($multi as $mu): ?>
-            <div class="pr-row"><a href="student.php?reg=<?= $mu['id'] ?>" target="_blank" rel="noopener" class="font-semibold text-indigo-700 hover:underline"><?= e($mu['name']) ?></a>
-                <span class="text-gray-500">— আরও: <?= e(implode(', ', $mu['others'])) ?></span></div>
+            <div class="pr-row"><span class="text-gray-500">শিশু:</span> <a href="student.php?reg=<?= $mu['id'] ?>" target="_blank" rel="noopener" class="font-semibold text-indigo-700 hover:underline"><?= e($mu['name'] !== '' ? $mu['name'] : ('#' . $mu['id'])) ?></a>
+                <span class="text-gray-500">· ফেসবুক আইডি: <b class="text-gray-700"><?= e($mu['fb'] !== '' ? $mu['fb'] : '—') ?></b></span>
+                <span class="text-gray-500 block">আরও: <?= e(prep_others_text($mu['others'], $mu['name'])) ?></span></div>
         <?php endforeach; ?>
     <?php endif; ?>
 </div>
