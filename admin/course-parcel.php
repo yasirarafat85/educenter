@@ -776,6 +776,7 @@ if (!$itemId) {
                         </div></td>
                         <td class="py-2.5 px-4"><div class="min-w-0 flex flex-col gap-1 items-start">
                             <a href="course-parcel.php?item_id=<?= (int) $b['item_id'] ?>" class="text-indigo-600 font-semibold inline-block py-1">ম্যানেজ করুন →</a>
+                            <a href="parcel-report.php?item_id=<?= (int) $b['item_id'] ?>" class="text-xs text-gray-600 hover:text-indigo-600 font-semibold">📊 রিপোর্ট</a>
                             <a href="parcel-labels.php?item_id=<?= (int) $b['item_id'] ?>" class="text-xs text-gray-600 hover:text-indigo-600 font-semibold">🖨️ পার্সেল লেবেল</a>
                             <a href="<?= e($gmLink) ?>" class="text-xs text-gray-600 hover:text-indigo-600 font-semibold">👥 গ্রুপ মিলিয়ে দেখুন</a>
                         </div></td>
