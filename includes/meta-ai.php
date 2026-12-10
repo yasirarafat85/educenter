@@ -57,6 +57,7 @@ function mai_modes(): array
 /** একটা ডাকের খরচ (ডলার) — API-র usage থেকে */
 function mai_cost(string $model, array $usage): float
 {
+    if (strncmp($model, 'freeai:', 7) === 0) { return 0.0; }   // 🆓 FreeAI — খরচ নেই
     $p = mai_models()[$model] ?? mai_models()[MAI_DEFAULT_MODEL];
     $in = (int) ($usage['input_tokens'] ?? 0);
     $out = (int) ($usage['output_tokens'] ?? 0);
@@ -431,9 +432,139 @@ function mai_has_key(): bool
     return mai_cfg()['key'] !== '';
 }
 
+/** এই কাজে কোনো AI আছে? — Claude-এর চাবি, অথবা এই কাজে FreeAI চালু (agent/post) */
+function mai_any_key(string $use): bool
+{
+    return mai_has_key() || ai_free_on($use);
+}
+
 function mai_api_base(): string
 {
     return defined('META_AI_BASE') ? rtrim((string) META_AI_BASE, '/') : 'https://api.anthropic.com';
+}
+
+/* ───────────────────────── 🆓 FreeAI (বিকল্প AI, OpenAI-ধাঁচের) ─────────────────────────
+ * এজেন্টের সারসংক্ষেপ ও পোস্টের খসড়ায় আগে FreeAI, ব্যর্থ হলে Claude (চাবি থাকলে)।
+ * মেসেঞ্জার/কমেন্টের উত্তরে শুধু সুইচ `ai_free_use_reply` = '1' হলে।
+ * 🔴 চাবি কখনো পর্দা/লগ/এররে নয়। খরচ ০ ধরা হয় (লগে মডেল `freeai:<নাম>`)।
+ */
+const AI_FREE_DEFAULT_BASE  = 'https://www.freeai.com/api/v1';
+const AI_FREE_DEFAULT_MODEL = 'auto/coding:free';
+
+function ai_free_uses(): array
+{
+    return [
+        'agent' => ['ai_free_use_agent', '🤖 এজেন্টের সারসংক্ষেপ', true],
+        'post'  => ['ai_free_use_post',  '✍️ পোস্টের খসড়া', true],
+        'reply' => ['ai_free_use_reply', '💬 মেসেঞ্জার/কমেন্টের উত্তর', false],
+    ];
+}
+
+function ai_free_cfg(): array
+{
+    $base = rtrim(trim(get_setting('ai_free_base')), '/');
+    if ($base === '' || !preg_match('~^https?://~i', $base)) { $base = AI_FREE_DEFAULT_BASE; }
+    $model = trim(get_setting('ai_free_model'));
+    if ($model === '' || !preg_match('~^[A-Za-z0-9._:/@+-]{1,120}$~', $model)) { $model = AI_FREE_DEFAULT_MODEL; }
+    return ['base' => $base, 'key' => trim(get_setting('ai_free_key')), 'model' => $model];
+}
+
+/** এই কাজে FreeAI চালু? (চাবি আছে ও সুইচ চালু) — agent/post ডিফল্টে চালু, reply ডিফল্টে বন্ধ */
+function ai_free_on(string $use): bool
+{
+    $u = ai_free_uses()[$use] ?? null;
+    if (!$u || ai_free_cfg()['key'] === '' || !function_exists('curl_init')) { return false; }
+    $v = get_setting($u[0]);
+    return $u[2] ? $v !== '0' : $v === '1';
+}
+
+/** FreeAI-এর একটা GET/POST — ফেরত ['ok','status','data','error'] */
+function ai_free_http(string $method, string $path, ?array $body = null, int $timeout = 60): array
+{
+    $cfg = ai_free_cfg();
+    if ($cfg['key'] === '') { return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'FreeAI-এর চাবি বসানো হয়নি।']; }
+    if (!function_exists('curl_init')) { return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'সার্ভারে curl নেই।']; }
+    $ch = curl_init($cfg['base'] . $path);
+    $opt = [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'Accept: application/json', 'Authorization: Bearer ' . $cfg['key']],
+        CURLOPT_TIMEOUT        => $timeout,
+        CURLOPT_CONNECTTIMEOUT => 10,
+    ];
+    if ($method === 'POST') {
+        $opt[CURLOPT_POST] = true;
+        $opt[CURLOPT_POSTFIELDS] = json_encode($body ?? [], JSON_UNESCAPED_UNICODE);
+    }
+    curl_setopt_array($ch, $opt);
+    $resp = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $cerr = curl_error($ch);
+    curl_close($ch);
+    $hide = fn(string $s) => meta_snippet(str_replace($cfg['key'], '***', $s), 250);
+    if ($resp === false) { return ['ok' => false, 'status' => 0, 'data' => null, 'error' => $hide('FreeAI-এর সার্ভারে সংযোগ হয়নি (' . $cerr . ')')]; }
+    $data = json_decode((string) $resp, true);
+    if ($status < 200 || $status >= 300 || !is_array($data) || isset($data['error'])) {
+        $e = $data['error'] ?? null;
+        $msg = is_array($e) ? (string) ($e['message'] ?? '') : (is_string($e) ? $e : '');
+        $msg = ($msg !== '' ? $msg . ' ' : '') . '(HTTP ' . $status . ')';
+        if ($status === 401 || $status === 403) { $msg = 'FreeAI-এর চাবি সঠিক নয় বা বাতিল। ' . $msg; }
+        if ($status === 429) { $msg = 'FreeAI-তে এখন অনেক অনুরোধ/সীমা শেষ। ' . $msg; }
+        return ['ok' => false, 'status' => $status, 'data' => null, 'error' => $hide($msg)];
+    }
+    return ['ok' => true, 'status' => $status, 'data' => $data, 'error' => ''];
+}
+
+/** Anthropic-ধাঁচের content (string বা ব্লকের অ্যারে) → সাধারণ লেখা */
+function ai_free_flat($content): string
+{
+    if (is_string($content)) { return $content; }
+    $t = [];
+    foreach ((array) $content as $b) {
+        if (is_array($b) && isset($b['text'])) { $t[] = (string) $b['text']; }
+        elseif (is_string($b)) { $t[] = $b; }
+    }
+    return implode("\n\n", $t);
+}
+
+/**
+ * FreeAI-কে ডাকা। $messages = Anthropic-ধাঁচের [['role','content']]।
+ * ফেরত mai_call()-এর মতো: ['ok','text','stop','usage','model','error'] — usage Anthropic নামে রূপান্তরিত।
+ */
+function ai_free_call(string $system, array $messages, int $maxTokens): array
+{
+    $cfg = ai_free_cfg();
+    $msgs = [];
+    if (trim($system) !== '') { $msgs[] = ['role' => 'system', 'content' => $system]; }
+    foreach ($messages as $m) {
+        $role = ($m['role'] ?? 'user') === 'assistant' ? 'assistant' : 'user';
+        $msgs[] = ['role' => $role, 'content' => ai_free_flat($m['content'] ?? '')];
+    }
+    $r = ai_free_http('POST', '/chat/completions', ['model' => $cfg['model'], 'messages' => $msgs, 'max_tokens' => $maxTokens], 90);
+    $model = 'freeai:' . $cfg['model'];
+    $fail = fn(string $e) => ['ok' => false, 'text' => '', 'stop' => '', 'usage' => [], 'model' => $model, 'error' => $e];
+    if (!$r['ok']) { return $fail($r['error']); }
+    $c = $r['data']['choices'][0] ?? [];
+    $text = trim(ai_free_flat($c['message']['content'] ?? ''));
+    $u = (array) ($r['data']['usage'] ?? []);
+    $usage = ['input_tokens' => (int) ($u['prompt_tokens'] ?? 0), 'output_tokens' => (int) ($u['completion_tokens'] ?? 0)];
+    if ($text === '') { return array_merge($fail('FreeAI কিছু লেখেনি।'), ['usage' => $usage]); }
+    $stop = (string) ($c['finish_reason'] ?? '');
+    return ['ok' => true, 'text' => $text, 'stop' => $stop === 'content_filter' ? 'refusal' : $stop, 'usage' => $usage, 'model' => $model, 'error' => ''];
+}
+
+/** FreeAI-এর মডেলের তালিকা (`GET /models`) — ফেরত ['ok', 'models' => [id...], 'error'] */
+function ai_free_models(): array
+{
+    $r = ai_free_http('GET', '/models', null, 20);
+    if (!$r['ok']) { return ['ok' => false, 'models' => [], 'error' => $r['error']]; }
+    $ids = [];
+    foreach ((array) ($r['data']['data'] ?? $r['data']['models'] ?? []) as $m) {
+        $id = is_array($m) ? (string) ($m['id'] ?? $m['name'] ?? '') : (string) $m;
+        if ($id !== '' && preg_match('~^[A-Za-z0-9._:/@+-]{1,120}$~', $id)) { $ids[$id] = true; }
+    }
+    $ids = array_keys($ids);
+    sort($ids);
+    return ['ok' => true, 'models' => array_slice($ids, 0, 300), 'error' => $ids ? '' : 'তালিকা খালি এসেছে।'];
 }
 
 /** এই মাসে মোট খরচ (ডলার) */
@@ -878,6 +1009,13 @@ function mai_call(PDO $db, array $messages, string $channel): array
 {
     $cfg = mai_cfg();
     $fail = fn(string $e) => ['ok' => false, 'text' => '', 'stop' => '', 'usage' => [], 'model' => $cfg['model'], 'error' => $e];
+    // 🆓 FreeAI আগে (শুধু সুইচ ai_free_use_reply = '1' হলে); ব্যর্থ হলে Claude (চাবি থাকলে)
+    if (ai_free_on('reply')) {
+        $sys = implode("\n\n", array_map(fn($b) => (string) ($b['text'] ?? ''), mai_system_blocks($db, $channel, mai_query_text($messages))));
+        $fr = ai_free_call($sys, $messages, MAI_MAX_TOKENS);
+        if ($fr['ok'] || $cfg['key'] === '' || mai_cap_reached($db)) { return $fr; }
+        mai_log($db, $channel, '', '', 'draft', $fr, 'error');   // ব্যর্থতা লগে, তারপর Claude
+    }
     if ($cfg['key'] === '') { return $fail('AI-র চাবি (API key) বসানো হয়নি।'); }
     if (!function_exists('curl_init')) { return $fail('সার্ভারে curl নেই।'); }
 
@@ -935,10 +1073,20 @@ function mai_call(PDO $db, array $messages, string $channel): array
  * ফেরত: ['ok', 'text', 'error', 'cost']
  */
 function mai_simple_call(PDO $db, string $model, string $system, string $user, int $maxTokens,
-                         string $logChannel, string $logRef, string $kind): array
+                         string $logChannel, string $logRef, string $kind, string $use = ''): array
 {
     $cfg = mai_cfg();
     $fail = fn(string $e) => ['ok' => false, 'text' => '', 'error' => $e, 'cost' => 0.0];
+    // 🆓 FreeAI আগে (এজেন্ট/পোস্ট — সুইচ চালু থাকলে); ব্যর্থ হলে নিচে Claude
+    $freeErr = '';
+    if ($use !== '' && ai_free_on($use)) {
+        $fr = ai_free_call($system, [['role' => 'user', 'content' => $user]], $maxTokens);
+        mai_log($db, $logChannel, $logChannel, $logRef, $kind, $fr, $fr['ok'] ? 'ok' : 'error');
+        if ($fr['ok']) { return ['ok' => true, 'text' => $fr['text'], 'error' => '', 'cost' => 0.0, 'via' => 'free']; }
+        $freeErr = $fr['error'];
+        if ($cfg['key'] === '') { return $fail('FreeAI ব্যর্থ: ' . $freeErr); }
+        if (mai_cap_reached($db)) { return $fail('FreeAI ব্যর্থ (' . $freeErr . '), আর এই মাসের Claude-এর খরচের সীমা শেষ।'); }
+    }
     if ($cfg['key'] === '') { return $fail('AI-র চাবি (API key) বসানো হয়নি।'); }
     if (!function_exists('curl_init')) { return $fail('সার্ভারে curl নেই।'); }
     $body = [
@@ -982,18 +1130,19 @@ function mai_simple_call(PDO $db, string $model, string $system, string $user, i
     $ok = $r['error'] === '';
     mai_log($db, $logChannel, $logChannel, $logRef, $kind, $r, $ok ? 'ok' : 'error');
     $cost = round(mai_cost($model, $r['usage']), 6);
-    return $ok ? ['ok' => true, 'text' => $text, 'error' => '', 'cost' => $cost] : $fail($r['error']) + ['cost' => $cost];
+    if (!$ok && $freeErr !== '') { $r['error'] = 'FreeAI ব্যর্থ (' . $freeErr . '), Claude-ও ব্যর্থ: ' . $r['error']; }
+    return $ok ? ['ok' => true, 'text' => $text, 'error' => '', 'cost' => $cost, 'via' => 'claude'] : array_merge($fail($r['error']), ['cost' => $cost]);
 }
 
 function mai_log(PDO $db, string $channel, string $target, string $ref, string $kind, array $r, string $outcome): void
 {
     $u = $r['usage'] ?? [];
-    $model = isset(mai_models()[$r['model'] ?? '']) ? $r['model'] : mai_cfg()['model'];
+    $model = isset(mai_models()[$r['model'] ?? '']) || strncmp((string) ($r['model'] ?? ''), 'freeai:', 7) === 0 ? (string) $r['model'] : mai_cfg()['model'];
     try {
         $db->prepare('INSERT INTO meta_ai_log (channel, target, ref, kind, model, in_tok, out_tok, cache_w, cache_r, cost_usd, outcome, error, created_at)
                       VALUES (:c, :t, :ref, :k, :m, :i, :o, :cw, :cr, :cost, :out, :e, :at)')
            ->execute([
-               'c' => $channel, 't' => mb_substr($target, 0, 190), 'ref' => mb_substr($ref, 0, 190), 'k' => $kind, 'm' => (string) ($r['model'] ?? ''),
+               'c' => $channel, 't' => mb_substr($target, 0, 190), 'ref' => mb_substr($ref, 0, 190), 'k' => $kind, 'm' => mb_substr((string) ($r['model'] ?? ''), 0, 60),
                'i' => (int) ($u['input_tokens'] ?? 0), 'o' => (int) ($u['output_tokens'] ?? 0),
                'cw' => (int) ($u['cache_creation_input_tokens'] ?? 0), 'cr' => (int) ($u['cache_read_input_tokens'] ?? 0),
                'cost' => round(mai_cost($model, $u), 6), 'out' => $outcome,
@@ -1012,11 +1161,11 @@ function mai_generate(PDO $db, array $messages, string $channel, string $target,
 {
     if (!mai_ready($db)) { return ['ok' => false, 'text' => '', 'human' => false, 'image_id' => 0, 'error' => 'আগে database/migrate-meta-ai.sql চালাতে হবে।', 'cost' => 0]; }
     if (!$messages) { return ['ok' => false, 'text' => '', 'human' => false, 'image_id' => 0, 'error' => 'উত্তর দেওয়ার মতো কোনো প্রশ্ন পাওয়া যায়নি।', 'cost' => 0]; }
-    if (mai_cap_reached($db)) {
+    if (!ai_free_on('reply') && mai_cap_reached($db)) {
         return ['ok' => false, 'text' => '', 'human' => false, 'image_id' => 0, 'error' => 'এই মাসের AI খরচের সীমা শেষ — উত্তর-ভান্ডার → 🤖 AI ট্যাবে সীমা বাড়াতে পারেন।', 'cost' => 0];
     }
     $r = mai_call($db, $messages, $channel);
-    $model = isset(mai_models()[$r['model']]) ? $r['model'] : mai_cfg()['model'];
+    $model = isset(mai_models()[$r['model']]) || strncmp((string) $r['model'], 'freeai:', 7) === 0 ? $r['model'] : mai_cfg()['model'];
     $cost = mai_cost($model, $r['usage']);
     if (!$r['ok']) {
         mai_log($db, $channel, $target, $ref, $kind, $r, 'error');
@@ -1126,7 +1275,7 @@ function mai_already_done(PDO $db, string $channel, string $ref): bool
 /** ওয়েবহুকে AI-র কাজ আছে কিনা (থাকলে আগে মেটাকে উত্তর দিয়ে দেওয়া হয়) */
 function mai_has_work(PDO $db, array $items): bool
 {
-    if (!$items || !mai_ready($db) || !mai_has_key()) { return false; }
+    if (!$items || !mai_ready($db) || !mai_any_key('reply')) { return false; }
     foreach ($items as $it) {
         $ch = ($it['type'] ?? '') === 'comment' ? 'comment' : 'message';
         if (mai_mode($ch) !== 'off' && !mai_skip_type(mai_classify((string) ($it['text'] ?? '')))) { return true; }

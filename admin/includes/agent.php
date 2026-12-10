@@ -760,13 +760,13 @@ function agent_ai_possible(PDO $db): array
         return [false, 'AI-র খরচের হিসাব রাখার টেবিল নেই — database/migrate-meta-ai.sql চালান।'];
     }
     require_once dirname(__DIR__, 2) . '/includes/meta-ai.php';
-    if (!mai_has_key()) {
-        return [false, 'AI-র চাবি (API key) বসানো হয়নি — ফেসবুক জ্ঞানভান্ডারের "AI" ট্যাবে যেটা বসানো হয়, এখানেও সেটাই লাগে।'];
+    if (!mai_any_key('agent')) {
+        return [false, 'AI-র চাবি (API key) বসানো হয়নি — ফেসবুক জ্ঞানভান্ডারের "AI" ট্যাবে Claude-এর চাবি বা 🆓 FreeAI-এর চাবি বসান।'];
     }
     if (!function_exists('curl_init')) {
         return [false, 'সার্ভারে curl নেই।'];
     }
-    if (mai_cap_reached($db)) {
+    if (!ai_free_on('agent') && mai_cap_reached($db)) {
         return [false, 'এই মাসের AI খরচের সীমা শেষ — পরের মাসে আবার চলবে (চেকগুলো তবু চলছে)।'];
     }
     return [true, ''];
@@ -820,7 +820,7 @@ function agent_ai_write(PDO $db, int $runId, array $counts, ?array $prev): array
     }
     $res = mai_simple_call($db, AGENT_AI_MODEL, agent_ai_system(),
         "আজকের চেকের ফল (" . date('d M Y') . "):\n" . agent_ai_input($counts, $prev, agent_defs_by_key()),
-        AGENT_AI_MAX_TOKENS, 'agent', 'run:' . $runId, 'agent');
+        AGENT_AI_MAX_TOKENS, 'agent', 'run:' . $runId, 'agent', 'agent');
     $cost = (float) $res['cost'];
     if (!$res['ok']) {
         return $fail($res['error']);

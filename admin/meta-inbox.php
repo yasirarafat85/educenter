@@ -309,7 +309,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== '') {
         $isC = ($_POST['channel'] ?? '') === 'comment';
         $back = $isC ? mi_back('comments', mi_cflt($_POST)) . '#cm-' . (int) ($_POST['id'] ?? 0)
                      : mi_back('messages', ['c' => (int) ($_POST['contact_id'] ?? 0)]) . '#mi-reply';
-        if (!mai_ready($db) || !mai_has_key()) { set_flash('error', 'AI এখনো চালু হয়নি — উত্তর-ভান্ডার → 🤖 AI ট্যাবে চাবি বসান (আর migrate-meta-ai.sql চালান)।'); redirect($back); }
+        if (!mai_ready($db) || !mai_any_key('reply')) { set_flash('error', 'AI এখনো চালু হয়নি — উত্তর-ভান্ডার → 🤖 AI ট্যাবে চাবি বসান (আর migrate-meta-ai.sql চালান)।'); redirect($back); }
         @set_time_limit(120);
         if ($isC) {
             $st = $db->prepare('SELECT * FROM meta_comments WHERE id = :id AND is_page = 0');
@@ -581,7 +581,7 @@ function mi_image_picker(PDO $db): void
     echo '</div></details>';
 }
 
-$aiOn = mai_ready($db) && mai_has_key();
+$aiOn = mai_ready($db) && mai_any_key('reply');
 
 require __DIR__ . '/includes/layout-top.php';
 ?>

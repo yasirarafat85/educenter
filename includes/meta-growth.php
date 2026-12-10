@@ -373,9 +373,9 @@ function mgr_post_possible(PDO $db): array
 {
     if (!function_exists('mai_has_key')) { return [false, 'AI-র অংশ লোড হয়নি।']; }
     if (!db_has_table($db, 'meta_ai_log')) { return [false, 'AI-র খরচের হিসাব রাখার টেবিল নেই — database/migrate-meta-ai.sql চালান।']; }
-    if (!mai_has_key()) { return [false, 'AI-র চাবি (API key) বসানো হয়নি — "🤖 AI" ট্যাবে বসান।']; }
+    if (!mai_any_key('post')) { return [false, 'AI-র চাবি (API key) বসানো হয়নি — "🤖 AI" ট্যাবে Claude বা 🆓 FreeAI-এর চাবি বসান।']; }
     if (!function_exists('curl_init')) { return [false, 'সার্ভারে curl নেই।']; }
-    if (mai_cap_reached($db)) { return [false, 'এই মাসের AI খরচের সীমা শেষ।']; }
+    if (!ai_free_on('post') && mai_cap_reached($db)) { return [false, 'এই মাসের AI খরচের সীমা শেষ।']; }
     return [true, ''];
 }
 
@@ -453,7 +453,7 @@ function mgr_post_drafts(PDO $db, int $batchId): array
     $b = $st->fetch();
     if (!$b) { return ['ok' => false, 'drafts' => [], 'error' => 'কোর্সটা পাওয়া যায়নি (সক্রিয় কোর্স বেছে নিন)।', 'cost' => 0.0]; }
     $r = mai_simple_call($db, mai_cfg()['model'], mgr_post_system(), "এই কোর্সের জন্য ৩টা পোস্টের খসড়া লেখো:\n\n" . mgr_post_input($db, $b),
-                         2000, 'post', 'batch:' . $batchId, 'post');
+                         2000, 'post', 'batch:' . $batchId, 'post', 'post');
     if (!$r['ok']) { return ['ok' => false, 'drafts' => [], 'error' => $r['error'], 'cost' => (float) $r['cost']]; }
     return ['ok' => true, 'drafts' => mgr_post_split($r['text']), 'error' => '', 'cost' => (float) $r['cost']];
 }

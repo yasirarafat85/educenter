@@ -321,11 +321,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== '') {
         $qt = trim((string) ($_POST['q'] ?? ''));
         $ch = ($_POST['ch'] ?? '') === 'comment' ? 'comment' : 'message';
         if ($qt === '' || mb_strlen($qt) > 1000) { set_flash('error', 'প্রশ্নটা লিখুন (১০০০ অক্ষরের মধ্যে)।'); redirect(mk_back('ai')); }
-        if (!mai_ready($db) || !mai_has_key()) { set_flash('error', 'আগে migrate-meta-ai.sql চালান আর চাবি বসান।'); redirect(mk_back('ai')); }
+        if (!mai_ready($db) || !mai_any_key('reply')) { set_flash('error', 'আগে migrate-meta-ai.sql চালান আর চাবি বসান।'); redirect(mk_back('ai')); }
         @set_time_limit(120);
         $g = mai_generate($db, [['role' => 'user', 'content' => $ch === 'comment' ? "কমেন্ট:\n" . $qt : $qt]], $ch, 'test', '', 'test');
         $_SESSION['mk_ai_test'] = ['q' => $qt, 'ch' => $ch] + $g;
         redirect(mk_back('ai') . '#mk-ai-test');
+    }
+
+    // ── 🆓 FreeAI (বিকল্প AI) — সেটিংস, মডেলের তালিকা, পরীক্ষা — 🔴 শুধু মূল অ্যাডমিন ──
+    if (in_array($action, ['free-save', 'free-models', 'free-test'], true)) {
+        if (!admin_is_super()) { set_flash('error', 'FreeAI-এর সেটিংস শুধু মূল অ্যাডমিন বদলাতে পারেন।'); redirect(mk_back('ai')); }
+        if ($action === 'free-save') {
+            if (!empty($_POST['clear_key'])) {
+                update_setting('ai_free_key', '');
+                set_flash('success', '🗑️ FreeAI-এর চাবি মুছে ফেলা হলো — এখন থেকে আগের মতো শুধু Claude।');
+                redirect(mk_back('ai') . '#mk-free');
+            }
+            $key = trim((string) ($_POST['free_key'] ?? ''));
+            if ($key !== '') {
+                if (!preg_match('/^[\x21-\x7E]{8,400}$/', $key)) { set_flash('error', 'FreeAI-এর চাবিটা দেখতে ঠিক নয় — পুরোটা কপি করে বসান (ফাঁকা জায়গা ছাড়া)।'); redirect(mk_back('ai') . '#mk-free'); }
+                update_setting('ai_free_key', $key);
+            }
+            $base = rtrim(trim((string) ($_POST['free_base'] ?? '')), '/');
+            if ($base === '' || preg_match('~^https://[A-Za-z0-9.-]+(:[0-9]{2,5})?(/[A-Za-z0-9._~/-]*)?$~', $base)) {
+                update_setting('ai_free_base', $base);
+            } else {
+                set_flash('error', 'ঠিকানাটা https:// দিয়ে শুরু হওয়া সঠিক ঠিকানা হতে হবে।'); redirect(mk_back('ai') . '#mk-free');
+            }
+            $model = trim((string) ($_POST['free_model'] ?? ''));
+            if ($model === '' || preg_match('~^[A-Za-z0-9._:/@+-]{1,120}$~', $model)) { update_setting('ai_free_model', $model); }
+            foreach (ai_free_uses() as $u) { update_setting($u[0], !empty($_POST[$u[0]]) ? '1' : '0'); }
+            set_flash('success', '🆓 FreeAI-এর সেটিংস সংরক্ষণ হয়েছে।' . (ai_free_cfg()['key'] === '' ? ' চাবি না বসালে FreeAI চলবে না।' : ''));
+            redirect(mk_back('ai') . '#mk-free');
+        }
+        @set_time_limit(120);
+        if ($action === 'free-models') {
+            $mr = ai_free_models();
+            $_SESSION['mk_free_models'] = $mr['models'];
+            set_flash($mr['ok'] && $mr['models'] ? 'success' : 'error', $mr['ok'] && $mr['models'] ? '🔎 ' . count($mr['models']) . 'টি মডেল পাওয়া গেছে — নিচের তালিকা থেকে বাছুন।' : '🔎 মডেলের তালিকা আনা যায়নি: ' . $mr['error']);
+            redirect(mk_back('ai') . '#mk-free');
+        }
+        $tr = ai_free_call('তুমি একটা সহকারী। বাংলায় খুব ছোট উত্তর দাও।', [['role' => 'user', 'content' => 'এক লাইনে লেখো: সংযোগ ঠিক আছে।']], 60);
+        set_flash($tr['ok'] ? 'success' : 'error', $tr['ok'] ? '🧪 FreeAI কাজ করছে (' . $tr['model'] . '): ' . meta_snippet($tr['text'], 150) : '🧪 FreeAI পরীক্ষা ব্যর্থ: ' . $tr['error']);
+        redirect(mk_back('ai') . '#mk-free');
     }
 
     if ($action === 'scan') {
@@ -976,13 +1014,59 @@ require __DIR__ . '/includes/layout-top.php';
         <?php endif; ?>
     </div>
 
+    <?php $freeCfg = ai_free_cfg(); $freeModels = (array) ($_SESSION['mk_free_models'] ?? []); ?>
+    <div class="mk-card mk-f" id="mk-free" style="border-left:4px solid <?= $freeCfg['key'] !== '' ? '#059669' : '#9CA3AF' ?>">
+        <p class="font-bold text-gray-800">🆓 FreeAI — বিকল্প AI (খরচ নেই)</p>
+        <p class="mk-hint">চালু থাকলে নিচে টিক দেওয়া কাজে <b>আগে FreeAI</b> চেষ্টা করে; ব্যর্থ হলে Claude-এর চাবি থাকলে <b>নিজে থেকেই Claude</b> লেখে। FreeAI-এর খরচ ০ ধরা হয়, মাসের সীমায় গোনা হয় না।</p>
+        <?php if ($isSuper): ?>
+        <form method="post" action="<?= e(mk_back('ai', ['action' => 'free-save'])) ?>" autocomplete="off">
+            <?= csrf_field() ?>
+            <label>FreeAI API key <?= $freeCfg['key'] !== '' ? '<span class="text-green-700">— ✅ বসানো আছে (…' . e(substr($freeCfg['key'], -4)) . ')</span>' : '' ?></label>
+            <input type="password" name="free_key" placeholder="<?= $freeCfg['key'] !== '' ? '•••••••• (খালি রাখলে আগেরটাই থাকবে)' : 'FreeAI-এর চাবি' ?>" autocomplete="new-password">
+            <p class="mk-hint">🔴 চাবি কাউকে (চ্যাটেও) পাঠাবেন না — শুধু এখানে বসান।</p>
+            <label>মডেল</label>
+            <input type="text" name="free_model" list="mkFreeModels" value="<?= e((string) get_setting('ai_free_model')) ?>" placeholder="<?= e(AI_FREE_DEFAULT_MODEL) ?>">
+            <datalist id="mkFreeModels">
+                <option value="<?= e(AI_FREE_DEFAULT_MODEL) ?>"></option>
+                <?php foreach ($freeModels as $fm): if ($fm === AI_FREE_DEFAULT_MODEL) { continue; } ?><option value="<?= e($fm) ?>"></option><?php endforeach; ?>
+            </datalist>
+            <p class="mk-hint">খালি রাখলে <b><?= e(AI_FREE_DEFAULT_MODEL) ?></b>। আর কোন মডেল আছে দেখতে নিচের "🔎 মডেলের তালিকা আনুন" চাপুন — তারপর ঘরে ক্লিক করলেই তালিকা আসবে।</p>
+            <?php if ($freeModels): ?>
+            <details class="mt-1"><summary class="text-sm font-semibold text-gray-700" style="cursor:pointer">📋 পাওয়া মডেল (<?= count($freeModels) ?>টি)</summary>
+                <p class="text-xs text-gray-600 mt-1" style="overflow-wrap:anywhere"><?= e(implode(' · ', $freeModels)) ?></p></details>
+            <?php endif; ?>
+            <label>ঠিকানা (base URL)</label>
+            <input type="url" name="free_base" value="<?= e((string) get_setting('ai_free_base')) ?>" placeholder="<?= e(AI_FREE_DEFAULT_BASE) ?>">
+            <p class="mk-hint">সাধারণত খালিই রাখুন।</p>
+            <p class="text-sm font-semibold text-gray-700 mt-3">কোন কাজে আগে FreeAI?</p>
+            <?php foreach (ai_free_uses() as $uk => $u): $on = $u[2] ? get_setting($u[0]) !== '0' : get_setting($u[0]) === '1'; ?>
+            <label class="mk-check" style="display:flex;gap:8px;align-items:flex-start;margin-top:6px;font-weight:600">
+                <input type="checkbox" name="<?= e($u[0]) ?>" value="1" <?= $on ? 'checked' : '' ?> style="margin-top:4px;flex:0 0 auto">
+                <span><?= e($u[1]) ?><?= $uk === 'reply' ? ' <span class="text-xs font-normal text-gray-500">— অভিভাবকের বার্তা FreeAI-তে যাবে; আগে খসড়া মোডে দেখে নিন</span>' : '' ?></span>
+            </label>
+            <?php endforeach; ?>
+            <div class="mk-row mt-3"><button type="submit" class="mk-btn bg-indigo-600 text-white">💾 সংরক্ষণ করুন</button></div>
+        </form>
+        <?php if ($freeCfg['key'] !== ''): ?>
+        <div class="mk-row mt-3" style="gap:8px;flex-wrap:wrap">
+            <form method="post" action="<?= e(mk_back('ai', ['action' => 'free-models'])) ?>"><?= csrf_field() ?><button type="submit" class="mk-btn bg-gray-100 text-gray-800">🔎 মডেলের তালিকা আনুন</button></form>
+            <form method="post" action="<?= e(mk_back('ai', ['action' => 'free-test'])) ?>"><?= csrf_field() ?><button type="submit" class="mk-btn bg-gray-100 text-gray-800">🧪 পরীক্ষা করুন</button></form>
+            <form method="post" action="<?= e(mk_back('ai', ['action' => 'free-save'])) ?>" onsubmit="return confirmSubmit(this, 'FreeAI-এর চাবি মুছলে আবার শুধু Claude চলবে। মুছবেন?', 'চাবি মুছুন');"><?= csrf_field() ?><input type="hidden" name="clear_key" value="1"><button type="submit" class="mk-btn bg-red-50 text-red-700">🗑️ চাবি মুছুন</button></form>
+        </div>
+        <?php endif; ?>
+        <?php else: ?>
+            <p class="text-sm text-gray-700 mt-2">চাবি: <?= $freeCfg['key'] !== '' ? '✅ বসানো আছে' : '⬜ বসানো হয়নি' ?> · মডেল: <?= e($freeCfg['model']) ?></p>
+            <p class="text-xs text-gray-500 mt-2">এই সেটিংস বদলানো শুধু মূল অ্যাডমিন পারেন।</p>
+        <?php endif; ?>
+    </div>
+
     <form method="post" action="<?= e(mk_back('ai', ['action' => 'ai-test'])) ?>" class="mk-card mk-f" id="mk-ai-test">
         <?= csrf_field() ?>
         <p class="font-bold text-gray-800">🧪 AI-কে প্রশ্ন করে দেখুন <span class="text-xs font-normal text-gray-500">(ফেসবুকে কিছুই যায় না — শুধু একটা ডাকের খরচ হয়)</span></p>
         <div class="mk-row mt-2">
             <input type="text" name="q" value="<?= e((string) ($aiTest['q'] ?? '')) ?>" placeholder="যেমন: ৪ বছরের বাচ্চার জন্য কোন কোর্স?" style="flex:1;min-width:180px" required maxlength="1000">
             <select name="ch" style="width:auto"><option value="message">মেসেজ হিসেবে</option><option value="comment" <?= ($aiTest['ch'] ?? '') === 'comment' ? 'selected' : '' ?>>কমেন্ট হিসেবে</option></select>
-            <button type="submit" class="mk-btn bg-indigo-600 text-white" <?= $aiReady && mai_has_key() ? '' : 'disabled style="opacity:.5"' ?>>জিজ্ঞেস করুন</button>
+            <button type="submit" class="mk-btn bg-indigo-600 text-white" <?= $aiReady && mai_any_key('reply') ? '' : 'disabled style="opacity:.5"' ?>>জিজ্ঞেস করুন</button>
         </div>
         <?php if ($aiTest): ?>
             <div class="mt-3 p-3 rounded-xl bg-gray-50 text-sm">
