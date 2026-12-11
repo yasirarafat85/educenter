@@ -119,6 +119,9 @@ require __DIR__ . '/includes/layout-top.php';
 .ccp-rcv-one{font-size:12px;line-height:1.5;color:#4b5563;overflow-wrap:anywhere}
 .ccp-rcv-one+.ccp-rcv-one{margin-top:4px;padding-top:4px;border-top:1px dashed #e5e7eb}
 .ccp-rcv-one span{display:block}.ccp-rcv-one b{color:#111827;font-weight:600}.ccp-rcv-one a{color:inherit}
+.ccp-cv{user-select:all;-webkit-user-select:all}
+.ccp-cp{display:inline-block;margin-left:6px;padding:2px 8px;border:1px solid #c7d2fe;border-radius:8px;background:#eef2ff;color:#4338ca;font-size:12px;line-height:1.5;cursor:pointer;text-decoration:none;vertical-align:middle}
+.ccp-cp.ok{background:#dcfce7;border-color:#86efac;color:#166534}
 .ccp-card{background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,0,0,.08);min-width:0}
 .ccp-card b{display:block;font-size:22px;line-height:1.3}
 .ccp-card span{font-size:12.5px;color:rgb(var(--c-text-muted,100 116 139));display:block;word-break:break-word}
@@ -201,8 +204,8 @@ require __DIR__ . '/includes/layout-top.php';
                     </div>
                     <?php if ($pp['rcv']): ?><div class="ccp-rcv">
                         <?php foreach ($pp['rcv'] as [$rn, $rp]): ?><div class="ccp-rcv-one">
-                            <span>রিসিভার নাম: <b><?= e($rn !== '' ? $rn : '—') ?></b></span>
-                            <span>রিসিভার নাম্বার: <?php if ($rp !== ''): ?><a href="tel:<?= e($rp) ?>"><b><?= e($rp) ?></b></a><?php else: ?><b>—</b><?php endif; ?></span>
+                            <span>রিসিভার নাম: <?php if ($rn !== ''): ?><b class="ccp-cv"><?= e($rn) ?></b><button type="button" class="ccp-cp no-print" data-cp="<?= e($rn) ?>">📋 কপি</button><?php else: ?><b>—</b><?php endif; ?></span>
+                            <span>রিসিভার নাম্বার: <?php if ($rp !== ''): ?><b class="ccp-cv"><?= e($rp) ?></b><button type="button" class="ccp-cp no-print" data-cp="<?= e($rp) ?>">📋 কপি</button><a class="ccp-cp no-print" href="tel:<?= e($rp) ?>">📞</a><?php else: ?><b>—</b><?php endif; ?></span>
                         </div><?php endforeach; ?>
                     </div><?php endif; ?>
                     </div></td>
@@ -222,4 +225,13 @@ require __DIR__ . '/includes/layout-top.php';
         <?php endif; ?>
     <?php endif; ?>
 </div>
+<script>
+document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-cp]'); if (!b) return;
+    var t = b.getAttribute('data-cp'), old = b.textContent;
+    function done(ok) { b.textContent = ok ? '✓ কপি হয়েছে' : 'কপি হয়নি'; b.classList.toggle('ok', ok); setTimeout(function () { b.textContent = old; b.classList.remove('ok'); }, 1500); }
+    function fallback() { var a = document.createElement('textarea'); a.value = t; a.setAttribute('readonly', ''); a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} document.body.removeChild(a); done(ok); }
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t).then(function () { done(true); }, fallback); } else { fallback(); }
+});
+</script>
 <?php require __DIR__ . '/includes/layout-bottom.php';
