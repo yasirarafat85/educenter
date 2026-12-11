@@ -118,7 +118,7 @@ require __DIR__ . '/includes/layout-top.php';
 .ccp-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 @media (min-width:1024px){.ccp-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .ccp-sel{display:grid;grid-template-columns:1fr;gap:10px}
-@media (min-width:768px){.ccp-sel{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.ccp-slot{min-width:0;border:1px solid rgb(var(--c-border,226 232 240));border-radius:12px;padding:10px 12px}
 .ccp-sel select{width:100%;min-width:0;font-size:16px;padding:9px 10px;border:1px solid rgb(var(--c-border,226 232 240));border-radius:10px;background:#fff}
 .ccp-pill{display:inline-block;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;background:rgb(var(--c-surface-2,241 245 249));color:rgb(var(--c-text,30 41 59))}
 .ccp-pill.on{background:rgb(var(--c-primary,79 70 229));color:#fff}
@@ -137,16 +137,16 @@ require __DIR__ . '/includes/layout-top.php';
     <form method="get" class="bg-white rounded-2xl shadow p-4 mb-5 no-print" id="ccpForm">
         <div class="ccp-sel">
             <?php for ($i = 0; $i < CC_MAX; $i++): $cur = $sel[$i] ?? 0; ?>
-            <label class="block min-w-0">
-                <span class="text-xs font-semibold text-gray-600">কোর্স-ব্যাচ <?= $i + 1 ?><?= $i === 2 ? ' (ঐচ্ছিক)' : '' ?></span>
-                <select name="b[]">
+            <div class="ccp-slot">
+                <div class="text-xs font-semibold text-gray-600 mb-1">কোর্স-ব্যাচ <?= $i + 1 ?><?= $i === 2 ? ' (ঐচ্ছিক)' : '' ?></div>
+                <select name="b[]" data-picker>
                     <option value="">— বেছে নিন —</option>
                     <?php $lastT = null; foreach ($batches as $b):
                         if ($lastT !== $b['title']) { if ($lastT !== null) { echo '</optgroup>'; } echo '<optgroup label="' . e($b['title']) . '">'; $lastT = $b['title']; } ?>
                         <option value="<?= (int) $b['id'] ?>" <?= $cur === (int) $b['id'] ? 'selected' : '' ?>><?= e($b['batch_name']) ?> (<?= (int) $b['n'] ?> জন<?= (int) $b['is_active'] ? '' : ' · বন্ধ' ?>)</option>
                     <?php endforeach; if ($lastT !== null) { echo '</optgroup>'; } ?>
                 </select>
-            </label>
+            </div>
             <?php endfor; ?>
         </div>
         <input type="hidden" name="show" value="<?= e($show) ?>">
