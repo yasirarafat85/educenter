@@ -1,5 +1,5 @@
 /**
- * @license lucide (subset: 163 icons — build/lucide-subset.js দিয়ে তৈরি, হাতে এডিট করবেন না) v0.469.0 - ISC
+ * @license lucide (subset: 164 icons — build/lucide-subset.js দিয়ে তৈরি, হাতে এডিট করবেন না) v0.469.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
@@ -701,6 +701,17 @@
       ],
       ["path", { d: "M16 17h4" }],
       ["path", { d: "M4 13h4" }]
+    ]
+  ];
+
+  const GitCompare = [
+    "svg",
+    defaultAttributes,
+    [
+      ["circle", { cx: "18", cy: "18", r: "3" }],
+      ["circle", { cx: "6", cy: "6", r: "3" }],
+      ["path", { d: "M13 6h3a2 2 0 0 1 2 2v7" }],
+      ["path", { d: "M11 18H8a2 2 0 0 1-2-2V9" }]
     ]
   ];
 
@@ -2040,6 +2051,7 @@
     Folder: Folder,
     Footprints: Footprints,
     FormInput: RectangleEllipsis,
+    GitCompare: GitCompare,
     GraduationCap: GraduationCap,
     Grid: Grid3x3,
     Group: Group,

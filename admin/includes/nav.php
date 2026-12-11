@@ -127,6 +127,7 @@ function admin_nav_groups(): array
         $daily[] = ['key' => 'parcel-labels', 'href' => 'parcel-labels.php', 'file' => 'parcel-labels.php', 'icon' => 'printer', 'label' => 'পার্সেল লেবেল'];
         // 📊 পার্সেল রিপোর্ট (২০২৬-১২-১০) — একই গার্ড
         $daily[] = ['key' => 'parcel-report', 'href' => 'parcel-report.php', 'file' => 'parcel-report.php', 'icon' => 'bar-chart-3', 'label' => 'পার্সেল রিপোর্ট'];
+        $daily[] = ['key' => 'course-compare', 'href' => 'course-compare.php', 'file' => 'course-compare.php', 'icon' => 'git-compare', 'label' => 'কোর্স মিলিয়ে দেখা'];
     }
     if (admin_can('orders')) {
         $daily[] = ['key' => 'payment-inbox', 'href' => 'payment-inbox.php', 'file' => 'payment-inbox.php', 'icon' => 'inbox', 'label' => 'পেমেন্ট ইনবক্স'];
@@ -260,7 +261,7 @@ function admin_nav_groups(): array
     $groups[] = ['hub' => 'orders',   'icon' => 'clipboard-list', 'section' => '📋 অর্ডার',
         'items' => $pick(['registrations', 'month-work', 'tasks', 'course-interests', 'ebooks'])];
     $groups[] = ['hub' => 'parcel',   'icon' => 'package-check',  'section' => '📦 পার্সেল ও কুরিয়ার',
-        'items' => $pick(['course-parcel', 'parcel-report', 'parcel-labels', 'courier', 'courier-shipment-logs', 'group-match'])];
+        'items' => $pick(['course-parcel', 'parcel-report', 'course-compare', 'parcel-labels', 'courier', 'courier-shipment-logs', 'group-match'])];
     $groups[] = ['hub' => 'money',    'icon' => 'pie-chart',      'section' => '💰 টাকা',
         'items' => $pick(['payment-inbox', 'income-fix', 'income', 'expenses', 'finance'])];
     $groups[] = ['hub' => 'parents',  'icon' => 'users',          'section' => '👪 অভিভাবক',

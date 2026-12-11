@@ -158,6 +158,7 @@ if (!$itemId) {
     <div class="mb-4">
         <h1 class="text-2xl font-bold text-gray-800">📊 পার্সেল রিপোর্ট</h1>
         <p class="text-sm text-gray-500 mt-1">সব পার্সেল-কোর্স এক নজরে — কতজন, কত পার্সেল বাকি, গ্রুপে কে নেই, কার আরও কোর্স আছে। কোর্সের নামে চাপলে বিস্তারিত রিপোর্ট। এখান থেকে কিছু বদলায় না।</p>
+        <a href="course-compare.php" class="no-print inline-block mt-2 px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-sm font-semibold">🔀 ২-৩টা কোর্স মিলিয়ে দেখুন — কারা একাধিক কোর্সে</a>
     </div>
     <div class="pr-cards">
         <div class="pr-card"><b><?= $tot['act'] ?></b><span>সক্রিয় শিক্ষার্থী</span></div>
