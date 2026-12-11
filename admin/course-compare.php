@@ -48,7 +48,7 @@ $people = [];   // key => ['phones'=>[], 'fb'=>[], 'in'=>[batchId => [rows]]]
 if (count($sel) >= 2) {
     try {
         $in = implode(',', array_map('intval', $sel));   // int-কাস্ট করা, কোড-নিয়ন্ত্রিত
-        $rows = $db->query("SELECT id, item_id, customer_name, phone, father_mobile, facebook_id, status
+        $rows = $db->query("SELECT id, item_id, customer_name, phone, father_mobile, facebook_id, receiver_name, receiver_phone, status
                             FROM registrations
                             WHERE type = 'course' AND status <> 'cancelled' AND item_id IN ($in)
                             ORDER BY customer_name, id")->fetchAll();
@@ -72,10 +72,12 @@ if (count($sel) >= 2) {
         } else {
             $key = 'n' . mb_strtolower(trim((string) $r['customer_name']));
         }
-        if (!isset($people[$key])) { $people[$key] = ['phones' => [], 'fb' => [], 'in' => []]; }
+        if (!isset($people[$key])) { $people[$key] = ['phones' => [], 'fb' => [], 'rcv' => [], 'in' => []]; }
         if ($p !== '') { $people[$key]['phones'][$p] = (string) $r['phone']; }
         $fb = trim((string) ($r['facebook_id'] ?? ''));
         if ($fb !== '') { $people[$key]['fb'][mb_strtolower($fb)] = $fb; }
+        $rn = trim((string) ($r['receiver_name'] ?? '')); $rp = trim((string) ($r['receiver_phone'] ?? ''));
+        if ($rn !== '' || $rp !== '') { $people[$key]['rcv'][mb_strtolower($rn) . '|' . phone_last10($rp)] = [$rn, $rp]; }
         $people[$key]['in'][(int) $r['item_id']][] = $r;
     }
 }
@@ -112,6 +114,11 @@ $qs = function (array $over) use ($sel, $show) {
 require __DIR__ . '/includes/layout-top.php';
 ?>
 <style>
+.ccp-who{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:6px 14px;width:100%;min-width:0}
+.ccp-rcv{margin-left:auto;text-align:right;min-width:0;max-width:100%}
+.ccp-rcv-one{font-size:12px;line-height:1.5;color:#4b5563;overflow-wrap:anywhere}
+.ccp-rcv-one+.ccp-rcv-one{margin-top:4px;padding-top:4px;border-top:1px dashed #e5e7eb}
+.ccp-rcv-one span{display:block}.ccp-rcv-one b{color:#111827;font-weight:600}.ccp-rcv-one a{color:inherit}
 .ccp-card{background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,0,0,.08);min-width:0}
 .ccp-card b{display:block;font-size:22px;line-height:1.3}
 .ccp-card span{font-size:12.5px;color:rgb(var(--c-text-muted,100 116 139));display:block;word-break:break-word}
@@ -187,10 +194,17 @@ require __DIR__ . '/includes/layout-top.php';
             <?php foreach ($list as $pp):
                 $first = reset($pp['in'])[0]; ?>
                 <tr class="border-t">
-                    <td class="py-2.5 px-4"><div class="min-w-0">
+                    <td class="py-2.5 px-4"><div class="ccp-who"><div class="min-w-0">
                         <a href="student.php?reg=<?= (int) $first['id'] ?>" target="_blank" rel="noopener" class="font-semibold text-indigo-700 hover:underline break-words"><?= e($pp['fb'] ? implode(' / ', $pp['fb']) : (string) $first['customer_name']) ?></a>
                         <span class="block text-xs text-gray-500 break-all"><?= e($pp['phones'] ? implode(', ', $pp['phones']) : 'নম্বর নেই — নাম দিয়ে মেলানো') ?></span>
                         <span class="block text-xs text-indigo-600"><?= count($pp['in']) ?>টা কোর্সে</span>
+                    </div>
+                    <?php if ($pp['rcv']): ?><div class="ccp-rcv">
+                        <?php foreach ($pp['rcv'] as [$rn, $rp]): ?><div class="ccp-rcv-one">
+                            <span>রিসিভার নাম: <b><?= e($rn !== '' ? $rn : '—') ?></b></span>
+                            <span>রিসিভার নাম্বার: <?php if ($rp !== ''): ?><a href="tel:<?= e($rp) ?>"><b><?= e($rp) ?></b></a><?php else: ?><b>—</b><?php endif; ?></span>
+                        </div><?php endforeach; ?>
+                    </div><?php endif; ?>
                     </div></td>
                     <?php foreach ($sel as $bid): $rs = $pp['in'][$bid] ?? []; ?>
                     <td class="py-2.5 px-4"><div class="min-w-0">
