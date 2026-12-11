@@ -85,6 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         update_setting('ebook_mail_subject', mb_substr(trim((string) ($_POST['ebook_mail_subject'] ?? '')), 0, 200));
         update_setting('ebook_mail_text', mb_substr(trim((string) ($_POST['ebook_mail_text'] ?? '')), 0, 4000));
         update_setting('ebook_wa_text', mb_substr(trim((string) ($_POST['ebook_wa_text'] ?? '')), 0, 2000));
+        update_setting('ebook_ask_text', mb_substr(trim((string) ($_POST['ebook_ask_text'] ?? '')), 0, 2000));
         update_setting('ebook_max_downloads', (string) max(1, min(100, (int) ($_POST['ebook_max_downloads'] ?? 5))));
         update_setting('ebook_link_days', (string) max(1, min(3650, (int) ($_POST['ebook_link_days'] ?? 30))));
         if ($isSuper) {
@@ -158,6 +159,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect($back . '#ebk-books');
     }
 
+    // ── 💬 পেন্ডিং অর্ডারে "টাকা দিয়েছেন?" জিজ্ঞাসা — wa.me-তে পাঠায়, কিছুই বদলায় না ──
+    if ($action === 'wa-ask') {
+        if (!$canSend) { set_flash('error', 'অনুমতি নেই।'); redirect($back); }
+        $st = $db->prepare("SELECT * FROM registrations WHERE id = :id AND status = 'pending' LIMIT 1");
+        $st->execute(['id' => (int) ($_POST['reg_id'] ?? 0)]);
+        $reg = $st->fetch();
+        if (!$reg || !ebook_product_for_reg($db, $reg)) { set_flash('error', 'অর্ডারটা আর পেন্ডিং নেই।'); redirect($back . '#ebk-list'); }
+        $url = ebook_ask_url($db, $reg);
+        if ($url === '') { set_flash('error', 'মোবাইল নম্বরটা WhatsApp-এর উপযোগী নয়।'); redirect($back . '#ebk-list'); }
+        try { ebook_asked_mark((int) $reg['id']); } catch (Throwable $e) {}
+        header('Location: ' . $url, true, 302);
+        exit;
+    }
+
     // ── 📤 পাঠানো ───────────────────────────────────────────────────────────
     if (in_array($action, ['send', 'wa', 'relink'], true)) {
         if (!$canSend) { set_flash('error', 'অনুমতি নেই।'); redirect($back); }
@@ -216,6 +231,7 @@ $filter   = (string) ($_GET['f'] ?? 'all');
 if (!in_array($filter, ['all', 'todo', 'noemail', 'err'], true)) { $filter = 'all'; }
 $q        = trim((string) ($_GET['q'] ?? ''));
 $pdfFiles = [];
+$askedMap = ebook_asked_map();
 if ($ready) {
     try {
         $pdfFiles = [];
@@ -342,6 +358,7 @@ require __DIR__ . '/includes/layout-top.php';
                     <span class="ebk-chip <?= $conf ? 'ebk-ok' : 'ebk-mid' ?>"><?= e($statusLabels[$r['status']] ?? $r['status']) ?></span>
                     <?php if (!empty($r['email_sent_at'])): ?><span class="ebk-chip ebk-ok">✉️ ইমেইল গেছে <?= e(date('d M, h:i A', strtotime((string) $r['email_sent_at']))) ?></span><?php endif; ?>
                     <?php if (!empty($r['email_error'])): ?><span class="ebk-chip ebk-no" title="<?= e($r['email_error']) ?>">⚠️ মেইল যায়নি: <?= e(mb_substr((string) $r['email_error'], 0, 60)) ?></span><?php endif; ?>
+                    <?php if (!$conf && !empty($askedMap[(string) $r['id']])): ?><span class="ebk-chip ebk-gray">💬 টাকার কথা জিজ্ঞেস করা হয়েছিল <?= e(date('d M, h:i A', (int) $askedMap[(string) $r['id']])) ?></span><?php endif; ?>
                     <?php if (!empty($r['wa_sent_at'])): ?><span class="ebk-chip ebk-ok">💬 WhatsApp খোলা হয়েছিল <?= e(date('d M', strtotime((string) $r['wa_sent_at']))) ?></span><?php endif; ?>
                     <?php if (!empty($r['d_id'])): ?>
                         <span class="ebk-chip ebk-gray">📥 নামানো <?= (int) $r['downloads'] ?>/<?= (int) $r['max_downloads'] ?></span>
@@ -351,6 +368,10 @@ require __DIR__ . '/includes/layout-top.php';
                 </div>
                 <div class="ebk-acts">
                     <?php if (!$conf): ?>
+                        <?php if ($canSend && $r['status'] === 'pending' && normalize_bd_whatsapp((string) $r['phone']) !== ''): ?>
+                        <form method="post" target="_blank"><?= csrf_field() ?><input type="hidden" name="action" value="wa-ask"><input type="hidden" name="reg_id" value="<?= (int) $r['id'] ?>">
+                            <button class="ebk-btn ebk-wa" type="submit">💬 টাকা দিয়েছেন কিনা জিজ্ঞেস করুন</button></form>
+                        <?php endif; ?>
                         <a class="ebk-btn ebk-b2" href="registrations.php?action=view&id=<?= (int) $r['id'] ?>">অর্ডার দেখুন / কনফার্ম করুন</a>
                     <?php elseif ($canSend && $hasFile): ?>
                         <?php if ($r['email']): ?>
@@ -418,6 +439,8 @@ require __DIR__ . '/includes/layout-top.php';
             <div><label class="ebk-lab">ইমেইলের বিষয়</label><input class="ebk-in" name="ebook_mail_subject" value="<?= e(get_setting('ebook_mail_subject') ?: $def['subject']) ?>"></div>
             <div><label class="ebk-lab">ইমেইলের লেখা</label><textarea class="ebk-in" name="ebook_mail_text" rows="7"><?= e(get_setting('ebook_mail_text') ?: $def['mail']) ?></textarea></div>
             <div><label class="ebk-lab">WhatsApp-এর লেখা</label><textarea class="ebk-in" name="ebook_wa_text" rows="4"><?= e(get_setting('ebook_wa_text') ?: $def['wa']) ?></textarea></div>
+            <div><label class="ebk-lab">পেন্ডিং অর্ডারে "টাকা দিয়েছেন?" — WhatsApp-এর লেখা</label><textarea class="ebk-in" name="ebook_ask_text" rows="5"><?= e(get_setting('ebook_ask_text') ?: ebook_ask_default()) ?></textarea>
+                <p class="text-xs text-gray-500 mt-1">চিহ্ন: <b>{name}</b> · <b>{book}</b> · <b>{ref}</b> রেফারেন্স · <b>{price}</b> মোট টাকা · <b>{link}</b> পেমেন্ট জানানোর পাতা · <b>{site}</b></p></div>
             <div class="ebk-grid">
                 <div><label class="ebk-lab">একটা লিংকে কতবার নামানো যাবে</label><input class="ebk-in" type="number" min="1" max="100" name="ebook_max_downloads" value="<?= ebook_max_downloads() ?>"></div>
                 <div><label class="ebk-lab">লিংক কত দিন চলবে</label><input class="ebk-in" type="number" min="1" max="3650" name="ebook_link_days" value="<?= ebook_link_days() ?>"></div>

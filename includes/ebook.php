@@ -179,6 +179,8 @@ function ebook_fill(string $tpl, array $v): string
         '{days}' => $v['days'], '{দিন}' => $v['days'],
         '{count}' => $v['count'], '{বার}' => $v['count'],
         '{site}' => $v['site'], '{সাইট}' => $v['site'],
+        '{ref}' => $v['ref'] ?? '', '{রেফারেন্স}' => $v['ref'] ?? '',
+        '{price}' => $v['price'] ?? '', '{টাকা}' => $v['price'] ?? '',
     ];
     return strtr($tpl, $map);
 }
@@ -210,6 +212,51 @@ function ebook_wa_url(array $reg, array $product, array $d): string
     if ($num === '') { return ''; }
     $tpl = get_setting('ebook_wa_text') ?: ebook_text_defaults()['wa'];
     return 'https://wa.me/' . $num . '?text=' . rawurlencode(ebook_fill($tpl, ebook_vars($reg, $product, $d)));
+}
+
+/* 💬 পেন্ডিং অর্ডার — "টাকা দিয়েছেন?" জিজ্ঞাসা (WhatsApp, অ্যাডমিন নিজে পাঠান; কিছুই নিজে যায় না) */
+function ebook_ask_default(): string
+{
+    return "আসসালামু আলাইকুম {name}, আপনি \"{book}\" অর্ডার করেছিলেন (রেফারেন্স #{ref}, মোট ৳{price})। এখনো পেমেন্ট আমাদের কাছে জমা হয়নি।\n\nটাকা পাঠিয়ে থাকলে TrxID-টা এই লিংকে দিন — যাচাই হলেই বই আপনার ইমেইলে চলে যাবে:\n{link}\n\nকোনো সমস্যা হলে এখানেই জানান। — {site}";
+}
+
+/** ফেরত wa.me লিংক; নম্বর ভুল হলে খালি। দাম = গোটা চেকআউটের বর্তমান দাম, লিংক = স্থায়ী পেমেন্ট পাতা। */
+function ebook_ask_url(PDO $db, array $reg): string
+{
+    $num = normalize_bd_whatsapp((string) ($reg['phone'] ?? ''));
+    if ($num === '') { return ''; }
+    $regs  = ebook_group_regs($db, $reg);
+    $books = [];
+    foreach ($regs as $r) { $books[] = (string) ($r['item_title'] ?? ''); }
+    $rel  = pay_link_url((int) $reg['id']);
+    $base = defined('SITE_URL') ? rtrim((string) SITE_URL, '/') : '';
+    $v = [
+        'name'  => trim((string) ($reg['customer_name'] ?? '')) ?: 'অভিভাবক',
+        'book'  => implode(', ', array_filter(array_unique($books))) ?: (string) ($reg['item_title'] ?? ''),
+        'ref'   => (string) (int) $reg['id'],
+        'price' => rtrim(rtrim(number_format(ebook_group_total($db, $regs), 2, '.', ''), '0'), '.'),
+        'days'  => (string) ebook_link_days(),
+        'count' => (string) ebook_max_downloads(),
+        'link'  => $rel !== '' ? ($base !== '' ? $base . '/' . $rel : $rel) : ($base . '/payment'),
+        'site'  => (string) (get_setting('site_name') ?: 'EduCenter'),
+    ];
+    $tpl = get_setting('ebook_ask_text') ?: ebook_ask_default();
+    return 'https://wa.me/' . $num . '?text=' . rawurlencode(ebook_fill($tpl, $v));
+}
+
+/** কবে জিজ্ঞেস করা হয়েছিল — settings `ebook_asked` (JSON id => unix time, সর্বোচ্চ ৫০০) */
+function ebook_asked_map(): array
+{
+    $m = json_decode((string) get_setting('ebook_asked'), true);
+    return is_array($m) ? $m : [];
+}
+
+function ebook_asked_mark(int $regId): void
+{
+    $m = ebook_asked_map();
+    $m[(string) $regId] = time();
+    arsort($m);
+    update_setting('ebook_asked', json_encode(array_slice($m, 0, 500, true)));
 }
 
 /** ইমেইলের বিষয় + HTML + সাধারণ লেখা */
